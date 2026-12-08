@@ -329,9 +329,22 @@ export function client(EDITOR,ADMIN,createScheduleTools,createLiveView,MEMBER=fa
   }
   function scheduleHTML(d,editing=false,showResults=false,roster=people){
     const results=d.results||{};
+    const participantScore=(name)=>{
+      if(!Array.isArray(roster))return null;
+      const index=(d.names||[]).indexOf(name),hasIds=Array.isArray(d.participantIds);
+      const id=hasIds?d.participantIds?.[index]:null;
+      const found=hasIds
+        ? (id?roster.filter(p=>p&&p.id===id):[])
+        : roster.filter(p=>p&&p.name===name);
+      if(found.length!==1||found[0].adhoc)return null;
+      const value=found[0].points;
+      if(!(typeof value==='number'||typeof value==='string'&&value.trim()!==''))return null;
+      const points=Number(value);return Number.isFinite(points)?points:null;
+    };
+    const playerScore=(name)=>{const points=participantScore(name);return '<span class="player-score"'+(points===null?' aria-label="시드 점수 확인 불가"':' aria-label="시드 점수 '+esc(String(points))+'점"')+'>'+(points===null?'—':esc(String(points))+'점')+'</span>';};
     const cell=(m,mi,ri,si)=>editing
-      ? '<select aria-label="'+(ri+1)+'라운드 '+(mi+1)+'대진 '+(si+1)+'번째 참가자" data-r="'+ri+'" data-m="'+mi+'" data-s="'+si+'">'+scheduleTools.availableNames(d,ri).map(p=>'<option'+(p===m[si]?' selected':'')+'>'+esc(p)+'</option>').join('')+'</select>'
-      : '<span class="player">'+nameHTML(m[si])+'</span>';
+      ? '<span class="player-with-score"><select aria-label="'+(ri+1)+'라운드 '+(mi+1)+'대진 '+(si+1)+'번째 참가자" data-r="'+ri+'" data-m="'+mi+'" data-s="'+si+'">'+scheduleTools.availableNames(d,ri).map(p=>'<option'+(p===m[si]?' selected':'')+'>'+esc(p)+'</option>').join('')+'</select>'+playerScore(m[si])+'</span>'
+      : '<span class="player-with-score"><span class="player">'+nameHTML(m[si])+'</span>'+playerScore(m[si])+'</span>';
     const team=(m,mi,ri,a,b)=>'<div class="team">'+cell(m,mi,ri,a)+'<span class="team-amp">·</span>'+cell(m,mi,ri,b)+'</div>';
     const isVoid=m=>Array.isArray(d.absent)&&d.absent.length>0&&m.some(n=>d.absent.includes(n));
     const multi=!editing&&d.schedule.length>1;

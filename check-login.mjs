@@ -308,6 +308,7 @@ await runScheduleChecks({worker,env,origin});
 await runWeeklyResultsChecks();
 await runMatchProgressChecks();
 await runProgressUIChecks();
+await import('./check-seed-score-ui.mjs');
 await runLiveCourtsChecks({worker,env,origin,db});
 await runLiveUIChecks();
 await runServerAuditChecks();
