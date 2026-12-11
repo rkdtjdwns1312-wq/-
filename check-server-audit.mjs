@@ -124,7 +124,7 @@ export async function runServerAuditChecks(){
       for(const path of ['/api/people','/api/people/update','/api/people/hide','/api/people/promote','/api/people/demote','/api/posts/missing/result','/api/operator-role']){
         for(const body of [null,[],1,'bad'])assert.equal((await h.call(path,'POST',body,true,adminHeaders)).status,400,path+' malformed body');
       }
-      await h.create('invalid-result');assert.equal((await h.call('/api/posts/invalid-result/result','POST',{key:'00-0',winner:'a'},false)).status,400);
+      await h.create('invalid-result');assert.equal((await h.call('/api/posts/invalid-result/result','POST',{key:'00-0',winner:'a',version:1},false)).status,400);
       assert.equal((await h.call('/api/people','POST',{name:'소수 점수',type:'member',points:20.5})).status,400);
       for(const path of ['/api/people','/api/people/update','/api/people/hide','/api/people/promote','/api/people/demote','/api/posts/x/settle','/api/posts/x/unsettle','/api/operator-role','/api/backups'])assert.equal((await h.call(path,'POST',{},false)).status,403,path+' requires privilege');
       for(const path of ['/api/backups','/api/backups/missing','/api/people/history?type=member&id=member-1'])assert.equal((await h.call(path,'GET',undefined,false)).status,403);

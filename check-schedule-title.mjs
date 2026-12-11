@@ -142,7 +142,7 @@ export async function runScheduleTitleChecks(){
       assert.equal(items.find(p=>p.id===id).title,'수정 '+mode);
       const beforeLocked=h.snapshot();
       assert.equal((await h.call('/api/posts/'+id,{kind:'schedule',version:3,operation:crypto.randomUUID(),data:h.draft},{method:'PUT'})).status,409,'general closed editing remains forbidden');
-      assert.equal((await h.call('/api/posts/'+id+'/result',{key:'0-0',winner:'b'})).status,409);
+      assert.equal((await h.call('/api/posts/'+id+'/result',{key:'0-0',winner:'b',version:renamedData.version})).status,409);
       assert.equal((await h.call('/api/posts/'+id+'/substitute',{version:3,round:1,court:1,oldName:h.draft.names[0],newName:'다른 회원'})).status,409);
       assert.equal(h.snapshot(),beforeLocked);
       if(mode==='unscored')assert.ok(!Object.hasOwn(h.payload(id),'preTitle'),'do not invent preTitle on unscored archives');
@@ -171,7 +171,7 @@ export async function runScheduleTitleChecks(){
         if(rival==='title')response=await h.title('race',input('먼저 저장',request.version));
         if(rival==='same-retry')response=await h.title('race',request);
         if(rival==='same-operation-different-title')response=await h.title('race',{...request,title:'다른 내용'});
-        if(rival==='result')response=await h.call('/api/posts/race/result',{key:'0-0',winner:'b'});
+        if(rival==='result')response=await h.call('/api/posts/race/result',{key:'0-0',winner:'b',version:request.version});
         if(rival==='progress')response=await h.call('/api/posts/race/progress',{key:'0-0',state:'playing',version:request.version});
         if(rival==='settle')response=await h.call('/api/posts/race/settle',{version:request.version,operation:crypto.randomUUID(),mode:'scored'});
         if(rival==='delete')response=await h.call('/api/posts/race',undefined,{method:'DELETE'});
@@ -198,7 +198,7 @@ export async function runScheduleTitleChecks(){
       const hook=async()=>{await renamed(h,'title-wins',input('동시에 저장한 새 제목',version));afterTitle=h.snapshot();};
       if(['settle','unsettle-scored','unsettle-attendance'].includes(rival))h.beforeBatch=hook;else h.beforeWrite=hook;
       let response;
-      if(rival==='result')response=await h.call('/api/posts/title-wins/result',{key:'0-0',winner:'b'});
+      if(rival==='result')response=await h.call('/api/posts/title-wins/result',{key:'0-0',winner:'b',version});
       if(rival==='progress')response=await h.call('/api/posts/title-wins/progress',{key:'0-0',state:'playing',version});
       if(rival==='settle')response=await h.call('/api/posts/title-wins/settle',{version,operation:crypto.randomUUID(),mode:'scored'});
       if(rival.startsWith('unsettle-'))response=await h.call('/api/posts/title-wins/unsettle',{version});

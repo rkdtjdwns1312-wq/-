@@ -18,7 +18,7 @@ const people=['가','나','다','라','마'].map((name,i)=>({id:'p'+i,name,type:
 const existing={id:'p',kind:'schedule',version:1,title:'원래 제목',scheduleDate:'2026-11-01',names:people.map(p=>p.name),participantIds:people.map(p=>p.id),courts:1,rounds:4,schedule:Array.from({length:4},(_,i)=>({round:i+1,method:'random',g:[],rest:[]})),lateRounds:{},earlyFromRounds:{가:3,나:4},results:{}};
 let made;
 const tools=createScheduleTools();
-function compile(h){return new Function('EDITOR','dialog','$','getPeople','message','esc','nameHTML','seedHTML','OPERATORS','crypto','confirm','alert','window','editSchedule','scheduleTools','createScheduleInfo',`let routeToken=1,dirty=false;${actual('openPicker')} return openPicker;`)('operator',h.dialog,h.$,async()=>people,()=>{},esc,esc,esc,new Set(),webcrypto,()=>true,()=>{}, {scrollTo(){}},d=>{made=d;},tools,()=>({read:()=>({title:'제목',scheduleDate:'2026-11-01'})}));}
+function compile(h){return new Function('EDITOR','dialog','$','getPeople','message','esc','nameHTML','seedHTML','OPERATORS','crypto','confirm','alert','window','editSchedule','scheduleTools','createScheduleInfo',`let routeToken=1,dirty=false,rosterPickerOwner=0;${actual('openPicker')} return openPicker;`)('operator',h.dialog,h.$,async()=>people,()=>{},esc,esc,esc,new Set(),webcrypto,()=>true,()=>{}, {scrollTo(){}},d=>{made=d;},tools,()=>({read:()=>({title:'제목',scheduleDate:'2026-11-01'})}));}
 let h=harness(),open=compile(h);await open(existing);
 assert.match(h.$('choices').innerHTML,/<span class="person-controls"><button[^>]*class="late-btn[^>]*>늦참<\/button><button[^>]*class="early-btn[^>]*>조퇴<\/button><\/span>/);
 assert.match(css,/\.person-controls\{[^}]*display:flex;[^}]*flex-wrap:nowrap/);

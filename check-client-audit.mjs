@@ -27,8 +27,8 @@ function actual(name){
   throw Error('unterminated '+name);
 }
 const scheduleInfoStub=()=>({read:()=>({title:'10월 25일(일) 테스트 18:00'})});
-function compile(name,scope){scope={createScheduleInfo:scheduleInfoStub,...scope};return new Function(...Object.keys(scope),actual(name)+'\nreturn '+name+';')(...Object.values(scope));}
-function compilePicker(scope){scope={createScheduleInfo:scheduleInfoStub,...scope};return new Function(...Object.keys(scope),'let routeToken=1;'+actual('openPicker')+'\nreturn {openPicker,navigate(){routeToken++;}};')(...Object.values(scope));}
+function compile(name,scope){scope={createScheduleInfo:scheduleInfoStub,rosterPickerOwner:0,...scope};return new Function(...Object.keys(scope),actual(name)+'\nreturn '+name+';')(...Object.values(scope));}
+function compilePicker(scope){scope={createScheduleInfo:scheduleInfoStub,...scope};return new Function(...Object.keys(scope),'let routeToken=1,rosterPickerOwner=0;'+actual('openPicker')+'\nreturn {openPicker,navigate(){routeToken++;}};')(...Object.values(scope));}
 
 function dialogHarness(){
   let children=[];
@@ -162,7 +162,7 @@ async function checkLatestDrawPoints(){
     const h=dialogHarness(),made=[];let current=fixture,calls=0;
     const scope={EDITOR:'operator',initial:fixture,api:async()=>{calls++;return {people:current};},syncOperators(){},message(){},dialog:h.dialog,$:h.$,esc,nameHTML:esc,seedHTML:esc,
       crypto:{randomUUID:()=> 'local-draw'},scheduleTools:createScheduleTools(),OPERATORS:new Set(),confirm:()=>true,alert(){},window:{scrollTo(){}},stamp:()=>'',editSchedule:d=>made.push(d)};
-    const picker=new Function(...Object.keys(scope),'let people=initial,peopleRead=0,routeToken=1,dirty=false;'+actual('getPeople')+actual('openPicker')+';return openPicker;')(...Object.values(scope));
+    const picker=new Function(...Object.keys(scope),'let people=initial,peopleRead=0,routeToken=1,dirty=false,rosterPickerOwner=0;'+actual('getPeople')+actual('openPicker')+';return openPicker;')(...Object.values(scope));
     await picker(pickerInput);assert.equal(calls,1,'opening a picker must refresh an existing page cache');
     current=fresh;await h.$('generate').onclick();
     assert.equal(calls,2,'generation must refresh points changed while the picker was open');

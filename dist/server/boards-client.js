@@ -17,7 +17,7 @@ export function client(EDITOR,ADMIN,createScheduleTools,createLiveView,MEMBER=fa
   const memberOnlyHash=hash=>hash==='#notice'||hash==='#schedule'||hash==='#live'||hash==='#seed'||hash==='#ledger';
   const memberMenuLabel=member=>member?'회원 로그아웃':'회원권한';
   const memberAccess=(()=>{let member=Boolean(EDITOR||MEMBER);return {allowed:()=>Boolean(EDITOR||member),member:()=>member,update:value=>{member=Boolean(EDITOR||value);return member;},revoke:()=>{if(!EDITOR)member=false;return member;}};})();
-  let refreshMemberMenu=()=>{},memberDialogOwner=0;
+  let refreshMemberMenu=()=>{},memberDialogOwner=0,rosterPickerOwner=0;
   const $=id=>document.getElementById(id),app=$('app'),dialog=$('picker');
   const extraStyle=document.createElement('style');extraStyle.textContent='.ranking-table-wrap{overflow:auto}.ranking-table{width:100%;border-collapse:collapse;min-width:720px}.ranking-table th{background:#eafff1;color:#245c39;font-weight:700}.ranking-table th,.ranking-table td{padding:12px 14px;text-align:center;border-bottom:1px solid #e0ebe4;white-space:nowrap}.ranking-table th:nth-child(3),.ranking-table td:nth-child(3){text-align:left}.rank-movement{color:#e5484d;font-weight:700}.rank-down{color:#2f6fed;font-weight:700}.seed-badge{display:inline-block;min-width:2.7em;padding:2px 7px;border-radius:999px;background:#eafff1;color:#176337;font-weight:700}.match-result{display:flex;justify-content:center;align-items:center;gap:7px;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px solid #dcece1}.result-label{width:100%;color:#587261;font-size:.875rem}.winner-button{padding:7px 10px;font-size:.875rem}.winner-button.selected{background:#03ac50;color:#fff;border-color:#03ac50}.settled-badge{display:inline-block;margin:8px 0;padding:4px 9px;border-radius:999px;background:#eafff1;color:#176337;font-size:.875rem;font-weight:600}@media(max-width:650px){.ranking-table th,.ranking-table td{padding:10px 9px}.winner-button{font-size:.8rem;padding:6px 8px}}';extraStyle.textContent+='.seed-actions{display:inline-flex;gap:4px;margin-left:7px;vertical-align:middle}.person-manage{padding:3px 7px;font-size:.68rem;border-radius:999px;font-weight:700}.history-list{list-style:none;padding:0;margin:10px 0}.history-list li{padding:10px 0;border-bottom:1px solid #e0ebe4;font-size:.88rem}.history-list li:last-child{border-bottom:0}.history-meta{display:block;color:#708078;font-size:.78rem;margin-bottom:2px}.history-reason{display:block;color:#4f6759;margin-top:3px;overflow-wrap:anywhere}.attendance-history-open{padding:4px 10px;border-radius:999px;border:1px solid #bfe9cf;background:#f1fff6;color:#087b3c;font-weight:800}.attendance-history-open:hover{background:#e1faea;border-color:#85d3a2}.attendance-summary{margin:4px 0 12px;color:#4f6759}.attendance-date-list{list-style:none;margin:0;padding:0;border-top:1px solid #e0ebe4}.attendance-date-list li{padding:12px 4px;border-bottom:1px solid #e0ebe4;color:#245c39;font-weight:700}.attendance-empty{padding:18px 4px;color:#708078;text-align:center}';document.head.append(extraStyle);
   function updateDaysTogether(){
@@ -374,7 +374,7 @@ export function client(EDITOR,ADMIN,createScheduleTools,createLiveView,MEMBER=fa
         else if(!scored)note='<div class="match-result"><span class="random-note">랜덤 경기예요. 승패는 점수에 반영되지 않아요.</span></div>';
         else if(showWin&&!result&&!locked)note='<div class="match-hint">이긴 팀의 <b>승</b>을 눌러주세요</div>';
         return '<div class="match '+(editing?'edit-match':'state-'+state)+((!voidM&&result)?' has-result result-'+result:'')+((scored&&!voidM)?'':' random-match')+(voidM?' void-match':'')+'">'+(editing?'':matchStateControl(d,r,ri,mi,key,state))+'<div class="court">'+(mi+1)+'번 대진'+(editing?'<button type="button" class="del-court" data-del-court="'+ri+'-'+mi+'" aria-label="'+(mi+1)+'번 대진 삭제" title="이 대진 삭제">✕</button>':'')+'</div><div class="teams">'+twrap(0,1,'a')+mid+twrap(2,3,'b')+'</div>'+gapWarning+partnerWarning+note+'</div>';
-      }).join('')+'</div>'+(editing?'<button type="button" class="add-court" data-add-court="'+ri+'">＋ 코트 추가</button>':'')+'<div class="rest" id="rest-'+ri+'">휴식: '+esc((r.rest||[]).join(', ')||'없음')+'</div>'+(waiting.length?'<div class="late-wait">늦참 대기: '+esc(waiting.join(', '))+'</div>':'')+(Array.isArray(r.early)&&r.early.length?'<div class="early-departed">조퇴: '+esc(r.early.join(', '))+'</div>':'')+'</section>';
+      }).join('')+'</div>'+(editing?'<div class="round-edit-actions"><button type="button" class="add-court" data-add-court="'+ri+'">＋ 코트 추가</button><button type="button" class="pick-rest" data-pick-rest="'+ri+'">휴식자 지정</button></div>':'')+'<div class="rest" id="rest-'+ri+'">휴식: '+esc((r.rest||[]).filter(n=>!absentSet.includes(n)).join(', ')||'없음')+'</div>'+(waiting.length?'<div class="late-wait">늦참 대기: '+esc(waiting.join(', '))+'</div>':'')+(Array.isArray(r.early)&&r.early.length?'<div class="early-departed">조퇴: '+esc(r.early.join(', '))+'</div>':'')+'</section>';
     }).join('');
   }
   async function detail(id,token){
@@ -449,6 +449,46 @@ export function client(EDITOR,ADMIN,createScheduleTools,createLiveView,MEMBER=fa
   }
   function changed(){dirty=true;draft.operation=crypto.randomUUID();}
   function startDraft(d){++routeToken;stopPoll();draft=structuredClone(d);draft.operation=crypto.randomUUID();dirty=false;}
+  function openRestPicker(ri){
+    if(!draft||saving||dialog.open)return;
+    rosterPickerOwner++;
+    const d=draft,token=routeToken,operation=d.operation;
+    const {eligible,resting}=scheduleTools.roundRestOptions(d,ri),count=resting.length;
+    const selected=new Set(resting);
+    const head='<div class="dialog-head"><h2 id="pickerTitle">'+(ri+1)+'라운드 휴식자 지정</h2><button type="button" id="closeRestPicker" aria-label="닫기">×</button></div>';
+    const choices=eligible.map(name=>'<label class="person"><input type="checkbox" name="resting" value="'+esc(name)+'"'+(selected.has(name)?' checked':'')+'><span>'+nameHTML(name)+'</span></label>').join('');
+    const content=count
+      ? '<p>휴식자 '+count+'명을 선택해주세요. 새로 쉬는 참가자의 자리는 휴식을 해제한 참가자가 명단 순서대로 채웁니다. 여러 대진에 들어간 참가자를 쉬게 하면 교체된 참가자가 모든 자리를 이어받습니다. 변경된 대진의 승패·진행 상태는 초기화됩니다.</p><p id="restPickerCount" aria-live="polite"></p><div class="people-grid picker-list" role="group" aria-label="휴식할 참가자">'+choices+'</div><p id="restPickerError" class="login-error" role="alert"></p><div class="sticky-actions"><button type="button" id="cancelRestPicker">취소</button><button type="submit" class="primary">적용</button></div>'
+      : '<p>이 라운드에는 바꿀 휴식 자리가 없습니다. 코트를 삭제하거나 참가자·코트 구성을 변경해 휴식 자리를 만든 뒤 지정해주세요.</p>';
+    dialog.innerHTML='<form id="restPickerForm">'+head+content+'</form>';
+    const form=$('restPickerForm');
+    $('closeRestPicker').onclick=()=>dialog.close();
+    dialog.oncancel=null;
+    dialog.onclose=()=>{
+      if(dialog.open||$('restPickerForm')!==form)return;
+      dialog.onclose=null;dialog.innerHTML='';
+      if(draft===d&&routeToken===token)$('editMatches').querySelector('[data-pick-rest="'+ri+'"]')?.focus();
+    };
+    if(count){
+      const chosen=()=>Array.from(form.querySelectorAll('input[name="resting"]:checked'),input=>input.value);
+      const showCount=()=>{$('restPickerCount').textContent='선택 '+chosen().length+'명 / '+count+'명';};
+      $('cancelRestPicker').onclick=()=>dialog.close();
+      form.onchange=()=>{showCount();$('restPickerError').textContent='';};
+      form.onsubmit=e=>{
+        e.preventDefault();
+        if(!dialog.open||saving||draft!==d||routeToken!==token)return;
+        try{
+          if(d.operation!==operation)throw Error('대진 내용이 바뀌었습니다. 창을 닫고 휴식자를 다시 선택해주세요.');
+          if(scheduleTools.setRoundRest(d,ri,chosen())){
+            changed();$('editMatches').innerHTML=scheduleHTML(d,true,true,editRoster);
+          }
+          dialog.close();
+        }catch(error){$('restPickerError').textContent=error.message;}
+      };
+      showCount();
+    }
+    dialog.showModal();
+  }
   async function addBalancedCourt(ri){
     if(!draft||saving||addingCourt)return;
     const d=draft,r=d.schedule[ri],token=routeToken,operation=d.operation;
@@ -486,6 +526,8 @@ export function client(EDITOR,ADMIN,createScheduleTools,createLiveView,MEMBER=fa
       if(abs){const name=abs.dataset.absentName;const i=draft.absent.indexOf(name);if(i>=0)draft.absent.splice(i,1);else draft.absent.push(name);changed();$('editMatches').innerHTML=scheduleHTML(draft,true,true,editRoster);return;}
       const add=e.target.closest('[data-add-court]');
       if(add){void addBalancedCourt(+add.dataset.addCourt);return;}
+      const rest=e.target.closest('[data-pick-rest]');
+      if(rest){openRestPicker(+rest.dataset.pickRest);return;}
       const del=e.target.closest('[data-del-court]');
       if(del){const parts=del.dataset.delCourt.split('-'),ri=+parts[0],mi=+parts[1],r=draft.schedule[ri];if(r.g.length<=1)return alert('한 라운드에는 최소 1개의 대진이 있어야 해요.');if(!confirm((mi+1)+'번 대진을 삭제할까요?'))return;r.g.splice(mi,1);const nr={};for(const k in draft.results){const kp=k.split('-'),kr=+kp[0],km=+kp[1];if(kr!==ri){nr[k]=draft.results[k];continue;}if(km===mi)continue;nr[kr+'-'+(km>mi?km-1:km)]=draft.results[k];}draft.results=nr;scheduleTools.refreshRound(draft,ri);changed();$('editMatches').innerHTML=scheduleHTML(draft,true,true,editRoster);return;}
       const button=e.target.closest('[data-result-key]');if(!button)return;
@@ -577,7 +619,7 @@ export function client(EDITOR,ADMIN,createScheduleTools,createLiveView,MEMBER=fa
     applyMatchState(d,matchEl,ri,mi,'finished');
     try{
       let resp;
-      try{resp=await saveResult(d.id,key,winner);}
+      try{resp=await saveResult(d.id,key,winner,d.version);}
       catch(e){
         if(prev)d.results[key]=prev;else delete d.results[key];
         if(oldProgress===undefined)delete d.matchProgress?.[key];else{d.matchProgress=d.matchProgress||{};d.matchProgress[key]=oldProgress;}
@@ -591,7 +633,7 @@ export function client(EDITOR,ADMIN,createScheduleTools,createLiveView,MEMBER=fa
     finally{recordingResult=false;}
   }
   function applyWin(matchEl,w){if(!matchEl)return;matchEl.classList.remove('result-a','result-b');if(w)matchEl.classList.add('has-result','result-'+w);else matchEl.classList.remove('has-result');const wraps=matchEl.querySelectorAll('.team-wrap');if(wraps[0])wraps[0].classList.toggle('win',w==='a');if(wraps[1])wraps[1].classList.toggle('win',w==='b');matchEl.querySelectorAll('.win-pick').forEach(b=>{const on=b.dataset.winner===w;b.classList.toggle('picked',on);b.setAttribute('aria-pressed',String(on));});if(w){const h=matchEl.querySelector('.match-hint');if(h)h.remove();}}
-  async function saveResult(id,key,winner){return api('/api/posts/'+encodeURIComponent(id)+'/result',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key,winner})});}
+  async function saveResult(id,key,winner,version){return api('/api/posts/'+encodeURIComponent(id)+'/result',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key,winner,version})});}
   async function endMatch(d,token,scoredAllowed=true){
     if(saving||ending||!currentDetail(d.id,token))return;ending=true;
     try{
@@ -618,13 +660,13 @@ export function client(EDITOR,ADMIN,createScheduleTools,createLiveView,MEMBER=fa
   }
   function confirmDialog(msg,options){options=options||{};return new Promise(resolve=>{let done=false,settlement=options.settlement===true,scoredAllowed=options.scoredAllowed!==false;const onCancel=e=>{e.preventDefault();finish(false);},onClose=()=>finish(false),finish=v=>{if(done)return;done=true;dialog.removeEventListener('cancel',onCancel);dialog.removeEventListener('close',onClose);if(dialog.open)try{dialog.close();}catch(e){}resolve(v);};dialog.innerHTML='<div class="confirm-box"><p class="confirm-msg">'+esc(msg)+'</p>'+(settlement?'<p class="end-note">'+(scoredAllowed?'예는 출석·승패 점수를 모두 반영합니다. 출석만 반영은 참석자에게 출석 +1점만 적용하며, 미반영마감은 점수 없이 대진만 잠급니다.':'승패 결과가 모두 기록되지 않아 <b>예</b>는 사용할 수 없습니다. <b>출석만 반영</b> 또는 <b>미반영마감</b>은 선택할 수 있습니다.')+'</p>':'')+'<div class="confirm-actions"><button id="confirmNo">아니오</button><button id="confirmYes" class="primary"'+(settlement&&!scoredAllowed?' disabled':'')+'>예</button>'+(settlement?'<button id="confirmAttendance" class="settle-attendance">출석만 반영</button><button id="confirmUnscored" class="settle-unscored">미반영마감</button>':'')+'</div></div>';$('confirmYes').onclick=()=>{if(scoredAllowed)finish(settlement?'scored':true);};$('confirmNo').onclick=()=>finish(false);if(settlement){$('confirmAttendance').onclick=()=>finish('attendance');$('confirmUnscored').onclick=()=>finish('unscored');}dialog.addEventListener('cancel',onCancel);dialog.addEventListener('close',onClose);dialog.showModal();});}
   async function openPicker(existing){
-    const token=routeToken;
-    if(!EDITOR&&dialog.open)return;
+    if(dialog.open)return;
+    const token=routeToken,owner=++rosterPickerOwner;
     let memberSession=null;
-    if(!EDITOR){try{memberSession=await validateMemberSchedule(existing);if(token!==routeToken||!memberAccess.member())return;}catch(e){if(token===routeToken)message(e.message,true);return;}}
+    if(!EDITOR){try{memberSession=await validateMemberSchedule(existing);if(owner!==rosterPickerOwner||token!==routeToken||!memberAccess.member())return;}catch(e){if(owner===rosterPickerOwner&&token===routeToken&&!dialog.open)message(e.message,true);return;}}
     let latestPeople;
-    try{latestPeople=await getPeople(true);}catch(e){if(token===routeToken)message(e.message,true);return;}
-    if(token!==routeToken||(!EDITOR&&dialog.open))return;
+    try{latestPeople=await getPeople(true);}catch(e){if(owner===rosterPickerOwner&&token===routeToken&&!dialog.open)message(e.message,true);return;}
+    if(owner!==rosterPickerOwner||token!==routeToken||dialog.open)return;
     const pickerPeople=latestPeople.slice();
     const pickerNameOf=p=>pickerPeople.some(q=>q.name===p.name&&q.id!==p.id)?p.name+' ('+(p.type==='member'?'회원':'게스트')+')':p.name;
     if(existing&&Array.isArray(existing.participantIds)&&Array.isArray(existing.names))existing.participantIds.forEach((pid,i)=>{const nm=existing.names[i];if(pid&&typeof nm==='string'&&nm.trim()&&!pickerPeople.some(p=>p.id===pid))pickerPeople.push({id:pid,name:nm,type:'guest',seed:'미정',points:0,adhoc:true});});

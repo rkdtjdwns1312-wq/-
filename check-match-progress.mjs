@@ -14,7 +14,7 @@ export async function runMatchProgressChecks(){
   const get=id=>data('/api/posts/'+id);
   const save=(id,p,v=0)=>data('/api/posts/'+id,'PUT',{kind:'schedule',version:v,operation:crypto.randomUUID(),data:p},true);
   const progress=async(id,key,state)=>{const p=await get(id);return data('/api/posts/'+id+'/progress','POST',{key,state,version:p.version});};
-  const score=(id,key,winner)=>data('/api/posts/'+id+'/result','POST',{key,winner});
+  const score=(id,key,winner,version)=>data('/api/posts/'+id+'/result','POST',{key,winner,version});
   const rankingSnapshot=()=>JSON.stringify({members:sqlite.prepare('SELECT * FROM ranking_members ORDER BY member_id').all(),guests:sqlite.prepare('SELECT * FROM guests ORDER BY guest_id').all(),events:sqlite.prepare('SELECT * FROM ranking_events').all(),settlements:sqlite.prepare('SELECT * FROM ranking_settlements').all()});
   try{
     const people=(await data('/api/rankings')).items.slice(0,8),names=people.map(p=>p.name);
@@ -43,7 +43,7 @@ export async function runMatchProgressChecks(){
     d=await get(id);assert.equal(t.matchState(d,0,0),'playing');assert.equal(t.matchState(d,0,1),'playing');
     const same=await progress(id,'0-0','playing');assert.equal(same.version,d.version,'same-state retry is idempotent');
     assert.equal((await call('/api/posts/'+id+'/progress','POST',{key:'0-0',state:'finished',version:d.version})).status,400);
-    await score(id,'0-0','a');d=await get(id);
+    await score(id,'0-0','a',d.version);d=await get(id);
     assert.equal(t.matchState(d,0,0),'finished');assert.equal(d.matchProgress['0-0'],undefined);assert.equal(t.matchState(d,0,1),'playing');
     assert.equal((await call('/api/posts/'+id+'/progress','POST',{key:'0-0',state:'waiting',version:d.version})).status,409);
     assert.equal((await call('/api/posts/'+id+'/progress','POST',{key:'1-0',state:'finished',version:d.version})).status,400);
@@ -68,7 +68,7 @@ export async function runMatchProgressChecks(){
     edited=await save(id,removed,edited.version);
     assert.equal(t.matchState(edited,0,0),'waiting','reindexed court does not inherit different-game status');
     assert.equal(edited.matchProgress['0-1'],undefined);assert.equal(t.matchState(edited,1,0),'playing');
-    await score(id,'0-0','b');edited=await get(id);
+    await score(id,'0-0','b',edited.version);edited=await get(id);
     await data('/api/posts/'+id+'/settle','POST',{version:edited.version,operation:crypto.randomUUID()},true);
     edited=await get(id);assert.equal(t.matchState(edited,0,0),'finished');assert.equal(t.matchState(edited,1,0),'finished');
     assert.equal((await call('/api/posts/'+id+'/progress','POST',{key:'1-0',state:'waiting',version:edited.version})).status,409);

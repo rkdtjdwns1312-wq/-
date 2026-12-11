@@ -146,9 +146,9 @@ assert.equal(sioAC.attendance,1);assert.equal(sioAC.wins,1);assert.equal(sioAC.l
 assert.equal(sioAC.previous_points,99);assert.equal(sioAC.points-sioAC.previous_points,2);
 const w2got=await getW2();assert.equal(w2got.schedule[0].method,'balanced');assert.equal(w2got.schedule[1].method,'random');
 assert.equal(w2got.meetingType,'정모');
-assert.equal((await postResult({key:'1-0',winner:'a'})).status,400);
-assert.equal((await postResult({key:'0-0',winner:'x'})).status,400);
-assert.equal((await postResult({key:'0-0',winner:'a'})).status,200);
+assert.equal((await postResult({key:'1-0',winner:'a',version:w2got.version})).status,400);
+assert.equal((await postResult({key:'0-0',winner:'x',version:w2got.version})).status,400);
+assert.equal((await postResult({key:'0-0',winner:'a',version:w2got.version})).status,200);
 const beforeW=(await (await worker.fetch(new Request(origin+'/api/rankings'),env)).json()).items,bp=n=>beforeW.find(r=>r.name===n).points;
 const sB=bp('시오'),gB=bp('구구'),rB=bp('구름'),bB=bp('백구');
 const w2v=(await getW2()).version;
@@ -176,7 +176,7 @@ assert.equal((await rawWorker.fetch(new Request(origin+'/api/posts/wave2-test'),
 assert.equal((await rawWorker.fetch(new Request(origin+'/api/posts/'+encodeURIComponent(noticeMvpList[0].id),{headers:{'x-kokkiri-editor':env.EDITOR_KEY}}),env)).status,200);
 assert.equal((await rawWorker.fetch(new Request(origin+'/api/posts/wave2-test',{headers:{'x-kokkiri-editor':env.EDITOR_KEY}}),env)).status,200);
 assert.equal(memberOnlyHash('#notice'),true,'공지 목록도 세션 만료 시 회원 게이트를 표시해야 합니다');
-assert.equal((await postResult({key:'0-0',winner:'b'})).status,409);
+assert.equal((await postResult({key:'0-0',winner:'b',version:w2data.version})).status,409);
 // 요청 053: 마감 취소(가장 최근 마감 되돌리기)
 assert.equal((await worker.fetch(new Request(origin+'/api/posts/wave2-test/unsettle',{method:'POST'}),env)).status,403);
 const beforeUn=(await (await worker.fetch(new Request(origin+'/api/rankings'),env)).json()).items,upBp=n=>beforeUn.find(r=>r.name===n).points;
@@ -196,7 +196,7 @@ const uSched={id:'unsettle-test',kind:'schedule',version:0,title:'마감취소 �
 attendanceFixture(uSched);
 assert.equal((await worker.fetch(new Request(origin+'/api/posts/unsettle-test',{method:'PUT',headers:{'content-type':'application/json','x-kokkiri-editor':env.EDITOR_KEY},body:JSON.stringify({kind:'schedule',version:0,operation:crypto.randomUUID(),data:uSched})}),env)).status,200);
 const uPre=(await (await worker.fetch(new Request(origin+'/api/rankings'),env)).json()).items.find(r=>r.name==='시오').points;
-await worker.fetch(new Request(origin+'/api/posts/unsettle-test/result',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key:'0-0',winner:'a'})}),env);
+assert.equal((await worker.fetch(new Request(origin+'/api/posts/unsettle-test/result',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key:'0-0',winner:'a',version:1})}),env)).status,200);
 const uv=(await (await worker.fetch(new Request(origin+'/api/posts/unsettle-test'),env)).json()).data.version;
 assert.equal((await worker.fetch(new Request(origin+'/api/posts/unsettle-test/settle',{method:'POST',headers:{'content-type':'application/json','x-kokkiri-editor':env.EDITOR_KEY},body:JSON.stringify({version:uv,operation:'u-settle'})}),env)).status,200);
 const uSet=(await (await worker.fetch(new Request(origin+'/api/rankings'),env)).json()).items.find(r=>r.name==='시오');assert.equal(uSet.points,uPre+2);assert.equal(uSet.attendance,1);assert.equal(uSet.wins,1);
@@ -217,7 +217,7 @@ assert.equal(cap2('시오')-cb.s,3);assert.equal(cap2('구구')-cb.g,1);assert.e
 const ab={id:'absent-test',kind:'schedule',version:0,title:'불참 테스트',names:['호잇','뚜기','주밤','로토','시오','구구','구름','백구'],participantIds:['member-4','member-5','member-6','member-7','member-10','member-17','member-16','member-18'],courts:2,rounds:1,schedule:[{round:1,method:'balanced',g:[['호잇','뚜기','주밤','로토'],['시오','구구','구름','백구']],rest:[]}],results:{'0-0':'a','0-1':'a'},absent:['백구']};
 attendanceFixture(ab);
 assert.equal((await putV('absent-test',0,ab)).status,200);
-assert.equal((await worker.fetch(new Request(origin+'/api/posts/absent-test/result',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key:'0-1',winner:'a'})}),env)).status,400);
+assert.equal((await worker.fetch(new Request(origin+'/api/posts/absent-test/result',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key:'0-1',winner:'a',version:1})}),env)).status,400);
 const aB=(await (await worker.fetch(new Request(origin+'/api/rankings'),env)).json()).items,abp=n=>aB.find(r=>r.name===n).points;const abv={h:abp('호잇'),t:abp('뚜기'),j:abp('주밤'),l:abp('로토'),s:abp('시오'),b:abp('백구')};
 assert.equal((await worker.fetch(new Request(origin+'/api/posts/absent-test/settle',{method:'POST',headers:{'content-type':'application/json','x-kokkiri-editor':env.EDITOR_KEY},body:JSON.stringify({version:1,operation:'settle-abs'})}),env)).status,200);
 const aA=(await (await worker.fetch(new Request(origin+'/api/rankings'),env)).json()).items,aap=n=>aA.find(r=>r.name===n).points;
@@ -241,7 +241,7 @@ assert.equal(gsPre.points,30);assert.equal(gsPre.previous_points,30);assert.equa
 const gsSched={id:'guest-score',kind:'schedule',version:0,title:'게스트 점수',names:['점수게스트','시오','구구','구름'],participantIds:[gsId,'member-10','member-17','member-16'],courts:1,rounds:1,schedule:[{round:1,method:'balanced',g:[['점수게스트','시오','구구','구름']],rest:[]}],results:{}};
 attendanceFixture(gsSched);
 assert.equal((await putV('guest-score',0,gsSched)).status,200);
-await worker.fetch(new Request(origin+'/api/posts/guest-score/result',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key:'0-0',winner:'a'})}),env);
+assert.equal((await worker.fetch(new Request(origin+'/api/posts/guest-score/result',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key:'0-0',winner:'a',version:1})}),env)).status,200);
 const gsVer=(await (await worker.fetch(new Request(origin+'/api/posts/guest-score'),env)).json()).data.version;
 const gsSettle=await worker.fetch(new Request(origin+'/api/posts/guest-score/settle',{method:'POST',headers:{'content-type':'application/json','x-kokkiri-editor':env.EDITOR_KEY},body:JSON.stringify({version:gsVer,operation:'settle-gsc'})}),env);
 assert.equal(gsSettle.status,200);const gsSettleData=(await gsSettle.json()).data;
@@ -344,6 +344,7 @@ await import('./check-member-schedule-ui.mjs');
 await import('./check-early-departure.mjs');
 await import('./check-early-departure-ui.mjs');
 await (await import('./check-early-departure-server.mjs')).runEarlyDepartureServerChecks();
+await import('./check-rest-picker.mjs');
 console.log('PASS: correct/incorrect passwords, 5-attempt limit, expiry, origin checks, missing configuration, public secret isolation, existing operator route and unauthenticated write rejection.');
 if(process.argv.includes('--serve')){
   if(process.env.KOKKIRI_HISTORY_FIXTURE==='1'){

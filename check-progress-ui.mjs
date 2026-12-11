@@ -33,6 +33,7 @@ function harness(){
     let apiImpl=async(path,options)=>{
       if(options?.method==='POST'){
         const input=JSON.parse(options.body);
+        if(input.version!==server.version)throw Error('다른 기기에서 대진이 변경되었어요.');
         if(path.endsWith('/progress')){
           if(input.state==='waiting')delete server.matchProgress[input.key];else server.matchProgress[input.key]=input.state;
         }else{server.results[input.key]=input.winner;delete server.matchProgress[input.key];}
@@ -95,6 +96,15 @@ export async function runProgressUIChecks(){
     assert.equal(h.snapshot().paint,'playing','failed POST restores original state');
     assert.equal(d.results['0-0'],undefined);assert.equal(d.matchProgress['0-0'],'playing');
     assert.ok(h.snapshot().bindings>0,'rollback restores button handlers');
+  }
+  {
+    const h=harness(),d=fixture();
+    h.server.version++;
+    await h.recordResult(d,button(),1);
+    assert.equal(JSON.parse(h.calls[0].options.body).version,d.version);
+    assert.equal(h.server.results['0-0'],undefined);
+    assert.equal(d.results['0-0'],undefined);
+    assert.equal(h.snapshot().renders,1,'a stale result refreshes the displayed schedule');
   }
   for(const kind of ['progress','result']){
     const h=harness(),d=fixture(),post=deferred();

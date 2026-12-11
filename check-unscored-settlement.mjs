@@ -53,7 +53,7 @@ export async function runUnscoredSettlementChecks(){
     assert.equal((await h.close('unscored','scored',2)).status,409,'cannot rescore an unscored closure without reopening');
     assert.equal((await h.close('prior','unscored',2)).status,409,'cannot silently downgrade a real settlement');
     const listed=(await h.data('/api/posts?kind=schedule')).items.find(p=>p.id==='unscored');assert.equal(listed.settlementMode,'unscored');
-    assert.equal((await h.call('/api/posts/unscored/result','POST',{key:'1-0',winner:'b'})).status,409);
+    assert.equal((await h.call('/api/posts/unscored/result','POST',{key:'1-0',winner:'b',version:closed.version})).status,409);
     assert.equal((await h.call('/api/posts/unscored/progress','POST',{key:'1-0',state:'playing',version:2})).status,409);
     assert.equal((await h.call('/api/posts/unscored','PUT',{kind:'schedule',version:2,operation:crypto.randomUUID(),data:h.payload(true)})).status,409);
     assert.equal((await h.call('/api/posts/unscored','DELETE')).status,409);
@@ -89,7 +89,7 @@ export async function runUnscoredSettlementChecks(){
   {
     const h=harness();try{
       await h.create('edit-race');const before=h.scoringSnapshot();
-      h.beforeWrite=async()=>{await h.data('/api/posts/edit-race/result','POST',{key:'0-0',winner:'b'});};
+      h.beforeWrite=async()=>{await h.data('/api/posts/edit-race/result','POST',{key:'0-0',winner:'b',version:1});};
       assert.equal((await h.close('edit-race','unscored')).status,409);assert.equal((await h.get('edit-race')).settledAt,null);assert.equal(h.scoringSnapshot(),before);
       const operation=crypto.randomUUID();h.beforeWrite=async()=>assert.equal((await h.close('edit-race','unscored',2,operation)).status,200);
       assert.equal((await h.close('edit-race','unscored',2,operation)).status,200,'same-operation race is safely idempotent');

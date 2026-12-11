@@ -65,6 +65,39 @@ export function createScheduleTools(){
     if(early.length||Object.hasOwn(d,'earlyFromRounds'))r.early=early;else delete r.early;
     return r;
   }
+  function roundRestOptions(d,ri){
+    const round=d.schedule?.[ri];
+    if(!round)throw Error('휴식자를 지정할 라운드를 확인해주세요.');
+    const available=availableNames(d,ri),absent=new Set(d.absent||[]),playing=new Set(round.g.flat());
+    const eligible=available.filter(name=>!absent.has(name));
+    return {available,eligible,resting:eligible.filter(name=>!playing.has(name))};
+  }
+  function setRoundRest(d,ri,names){
+    const {available,eligible,resting}=roundRestOptions(d,ri);
+    if(!Array.isArray(names)||names.some(name=>!eligible.includes(name))||new Set(names).size!==names.length)throw Error('휴식자로 지정할 참가자를 확인해주세요.');
+    if(names.length!==resting.length)throw Error('휴식자 '+resting.length+'명을 선택해주세요.');
+    const selected=new Set(names);
+    const entering=resting.filter(name=>!selected.has(name));
+    if(!entering.length)return false;
+    const previousRest=new Set(resting);
+    const leaving=eligible.filter(name=>selected.has(name)&&!previousRest.has(name));
+    const replacements=new Map(leaving.map((name,i)=>[name,entering[i]]));
+    const round=d.schedule[ri],affected=[];
+    const games=round.g.map((game,mi)=>{
+      if(!game.some(name=>replacements.has(name)))return game;
+      affected.push(mi);
+      return game.map(name=>replacements.get(name)||name);
+    });
+    const availableSet=new Set(available);
+    if(games.some(game=>game.length!==4||new Set(game).size!==4||game.some(name=>!availableSet.has(name))))throw Error('이 라운드의 대진을 확인한 뒤 휴식자를 다시 지정해주세요.');
+    round.g=games;
+    for(const mi of affected){
+      if(d.results)delete d.results[ri+'-'+mi];
+      if(d.matchProgress)delete d.matchProgress[ri+'-'+mi];
+    }
+    refreshRound(d,ri);
+    return true;
+  }
   function partnerSummary(schedule){
     const counts=new Map();
     for(const round of schedule||[])if(round.method!=='random')for(const match of round.g||[]){
@@ -292,5 +325,5 @@ export function createScheduleTools(){
     }
     return out;
   }
-  return {availableNames,refreshRound,replacePlayer,balanceFour,partnerSummary,scoreGap,generate,matchState,cleanProgress};
+  return {availableNames,refreshRound,roundRestOptions,setRoundRest,replacePlayer,balanceFour,partnerSummary,scoreGap,generate,matchState,cleanProgress};
 }

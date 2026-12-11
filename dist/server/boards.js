@@ -590,8 +590,11 @@ export default {async fetch(request,env){
         if(!input||typeof input!=='object'||Array.isArray(input))return json({error:'승패 정보를 확인해주세요.'},400);
         const rkey=String(input.key||''),winner=input.winner;
         if(!/^(0|[1-9]\d{0,2})-(0|[1-9]\d{0,2})$/.test(rkey)||!validResult(winner))return json({error:'승패 정보를 확인해주세요.'},400);
+        if(!Number.isInteger(input.version)||input.version<1)return json({error:'페이지를 새로고침한 뒤 승패를 다시 기록해주세요.',conflict:true},409);
         const row=await env.DB.prepare("SELECT * FROM board_posts WHERE id=? AND kind='schedule'").bind(resultMatch[1]).first();
         if(!row)return json({error:'대진표를 찾을 수 없습니다.'},404);
+        const conflict={error:'다른 기기에서 대진이 변경되었어요. 최신 대진을 확인한 뒤 다시 눌러주세요.',conflict:true};
+        if(row.version!==input.version)return json(conflict,409);
         const post=unpack(row);
         if(post.settledAt)return json({error:'마감된 대진표는 변경할 수 없습니다. 먼저 마감을 취소해주세요.'},409);
         const ri=Number(rkey.split('-')[0]),mi=Number(rkey.split('-')[1]),round=post.schedule[ri];
@@ -602,7 +605,7 @@ export default {async fetch(request,env){
         merged.matchProgress=scheduleTools.cleanProgress(merged);
         const at=new Date().toISOString();
         const upd=await env.DB.prepare("UPDATE board_posts SET payload=?,version=version+1,updated_at=? WHERE id=? AND kind='schedule' AND version=?").bind(JSON.stringify(merged),at,resultMatch[1],row.version).run();
-        if(!upd.meta.changes)return json({error:'다른 기기에서 먼저 기록했어요. 잠시 후 다시 눌러주세요.',conflict:true},409);
+        if(!upd.meta.changes)return json(conflict,409);
         return json({data:{key:rkey,winner,version:row.version+1}});
       }
       // Old tabs must reload rather than overwrite the new archive.

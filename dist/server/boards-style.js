@@ -10,8 +10,10 @@ export const css=`
 .absent-toggle{border:1px solid #cfd8dd;background:#fff;color:#33454e;border-radius:999px;padding:6px 12px;font-size:.86rem;font-weight:700;cursor:pointer}
 .absent-toggle:hover{border-color:#9fb2bc}
 .absent-toggle.on{background:#ffecec;border-color:#f3b5b5;color:#c0392b;text-decoration:line-through}
-.add-court{display:inline-flex;align-items:center;gap:4px;margin:2px 0 4px;border:1px dashed #b7d8c4;background:#f2fbf5;color:#0a8a44;border-radius:10px;padding:7px 14px;font-size:.86rem;font-weight:700;cursor:pointer}
-.add-court:hover{background:#e6f7ed;border-color:#8fc9a9}
+.round-edit-actions{display:flex;flex-wrap:wrap;gap:8px;margin:2px 0 4px}
+.add-court,.pick-rest{display:inline-flex;align-items:center;gap:4px;border:1px solid #b7d8c4;background:#f2fbf5;color:#0a8a44;border-radius:10px;padding:7px 14px;font-size:.86rem;font-weight:700;cursor:pointer}
+.add-court{border-style:dashed}
+.add-court:hover,.pick-rest:hover{background:#e6f7ed;border-color:#8fc9a9}
 .del-court{margin-left:8px;border:none;background:transparent;color:#c0392b;font-size:.9rem;font-weight:800;line-height:1;cursor:pointer;padding:0 2px}
 .del-court:hover{color:#e11}
 .pts-delta{margin-left:5px;font-size:.82em;font-weight:700;white-space:nowrap}
