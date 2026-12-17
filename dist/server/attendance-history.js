@@ -25,13 +25,32 @@ export function attendanceKind(day,meetingType=''){
 
 export function monthsBefore(day,count){
   const [year,month,date]=day.split('-').map(Number),targetMonth=month-1-count,targetYear=year+Math.floor(targetMonth/12),normalizedMonth=(targetMonth%12+12)%12;
-  const lastDate=new Date(Date.UTC(targetYear,normalizedMonth+1,0)).getUTCDate();
-  return targetYear+'-'+String(normalizedMonth+1).padStart(2,'0')+'-'+String(Math.min(date,lastDate)).padStart(2,'0');
+  const target=new Date(0);
+  target.setUTCFullYear(targetYear,normalizedMonth+1,0);
+  target.setUTCDate(Math.min(date,target.getUTCDate()));
+  return target.toISOString().split('T')[0];
 }
 
 export function recentRegularAttendance(entries,today,months=3){
   const start=monthsBefore(today,months);
   return entries.filter(entry=>entry.kind==='regular'&&entry.date>=start&&entry.date<=today).length;
+}
+
+export function ghostMemberTiming(entries,today,sourceDate){
+  let lastRegularDate='';
+  for(const {date,kind} of entries){
+    if(kind==='regular'&&date<=today&&date>lastRegularDate)lastRegularDate=date;
+  }
+  const referenceDate=lastRegularDate||sourceDate;
+  const start=new Date(monthsBefore(referenceDate,-3)+'T00:00:00Z');
+  let ghost_since;
+  // A month-end date may still count in the window after adding three months.
+  do{
+    start.setUTCDate(start.getUTCDate()+1);
+    ghost_since=start.toISOString().slice(0,10);
+  }while(monthsBefore(ghost_since,3)<=referenceDate);
+  const days=(Date.parse(today+'T00:00:00Z')-start.getTime())/86_400_000;
+  return {ghost_since,ghost_days:days>=0?days:null};
 }
 
 // Rebuild cumulative attendance from immutable schedule posts. One member is

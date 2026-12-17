@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
-import { attendanceKind,monthsBefore,readAttendanceHistories,recentRegularAttendance } from './dist/server/attendance-history.js';
+import { attendanceKind,ghostMemberTiming,monthsBefore,readAttendanceHistories,recentRegularAttendance } from './dist/server/attendance-history.js';
 
 function database(){
   const sqlite=new DatabaseSync(':memory:');
@@ -14,6 +14,18 @@ const game=(names,ids,date,played=names,absent=[])=>({title:'테스트 대진',s
 export async function runAttendanceHistoryChecks(){
   assert.equal(monthsBefore('2026-11-16',3),'2026-08-16');assert.equal(monthsBefore('2026-05-31',3),'2026-02-28','month-end cutoff clamps to the target month');
   assert.equal(recentRegularAttendance([{date:'2026-08-15',kind:'regular'},{date:'2026-08-16',kind:'regular'},{date:'2026-11-16',kind:'regular'},{date:'2026-11-17',kind:'regular'},{date:'2026-10-01',kind:'flash'}],'2026-11-16'),2,'three-month window includes both boundaries and excludes prior, future, and flash dates');
+  const sourceDate='2026-09-10',regular=date=>({date,kind:'regular'});
+  const entries=[regular('2026-08-31'),regular('2026-12-12'),regular('2026-08-30'),{date:'2026-11-30',kind:'flash'}];
+  assert.deepEqual(ghostMemberTiming(entries,'2026-11-30',sourceDate),{ghost_since:'2026-12-01',ghost_days:null},'month end clamps and attendance counts through the final day');
+  assert.deepEqual(ghostMemberTiming(entries,'2026-12-01',sourceDate),{ghost_since:'2026-12-01',ghost_days:0});
+  assert.deepEqual(ghostMemberTiming(entries,'2026-12-11',sourceDate),{ghost_since:'2026-12-01',ghost_days:10},'days start from the latest past regular meeting, excluding flash and future dates');
+  assert.deepEqual(ghostMemberTiming([regular('2023-11-30')],'2024-03-01',sourceDate),{ghost_since:'2024-03-01',ghost_days:0},'three months after November 30 clamps to leap day');
+  assert.deepEqual(ghostMemberTiming([regular('2024-02-29')],'2024-05-31',sourceDate),{ghost_since:'2024-06-01',ghost_days:null},'the existing window still includes leap-day attendance at the end of May');
+  assert.deepEqual(ghostMemberTiming([regular('2026-02-28')],'2026-06-01',sourceDate),{ghost_since:'2026-06-01',ghost_days:0},'the first day after the existing window excludes a February month-end is D+0');
+  assert.deepEqual(ghostMemberTiming([regular('0099-11-30')],'0100-03-01',sourceDate),{ghost_since:'0100-03-01',ghost_days:0},'ISO calendar math preserves zero-padded years');
+  assert.deepEqual(ghostMemberTiming([regular('2026-10-15')],'2027-01-17',sourceDate),{ghost_since:'2027-01-16',ghost_days:1},'month shifting crosses the year boundary');
+  assert.deepEqual(ghostMemberTiming([],'2026-12-10',sourceDate),{ghost_since:'2026-12-11',ghost_days:null},'fallback is still in the window on December 10');
+  assert.deepEqual(ghostMemberTiming([regular('2026-12-22'),{date:'2026-12-09',kind:'flash'}],'2026-12-11',sourceDate),{ghost_since:'2026-12-11',ghost_days:0},'no past regular attendance falls back to the ranking source date');
   const {sqlite,DB}=database(),members=[
     {member_id:'member-a',name:'하나',promoted_guest_id:null},
     {member_id:'member-b',name:'둘',promoted_guest_id:null},
@@ -54,7 +66,7 @@ export async function runAttendanceHistoryChecks(){
     assert.equal(result.kinds.get('member-b').get('2026-11-15'),'regular','an explicitly regular meeting remains regular even on Sunday');
     assert.equal(attendanceKind('2026-11-14','벙개'),'flash');assert.equal(attendanceKind('2026-11-14'),'regular','legacy dates still use the weekday fallback');
   }finally{sqlite.close();}
-  console.log('PASS: cumulative attendance unions schedule/manual dates, excludes absences/bench/guests, and follows rename/promotion history.');
+  console.log('PASS: cumulative attendance and ghost-member elapsed days follow the attendance history and calendar boundaries.');
 }
 
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)await runAttendanceHistoryChecks();

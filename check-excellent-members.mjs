@@ -86,18 +86,26 @@ export async function runExcellentMemberChecks(){
     present=false;await h.view.seeds(h.view.routeToken());assert.doesNotMatch(h.app.querySelector('#seedList').innerHTML,/excellent-member-badge/,'removing a list entry clears the badge on the next seed load');
   }
   {
-    const excellent={...ranking('우수회원'),member_id:'member-excellent',regular_attendance_3m:0},ghost={...ranking('미출석회원'),member_id:'member-ghost',rank:2,regular_attendance_3m:0};
-    const h=seedsHarness({rankings:[excellent,ghost],request:async path=>{
-      if(path==='/api/rankings')return {items:[excellent,ghost],today:'2026-11-16',updatedDate:'2026-11-16'};
-      if(path==='/api/ledger-lists/prepaid')return {data:{entries:[{name:'우수회원',expiresAt:'2027-05-01'}]}};
+    const ghost=(name,rank,days,count=0)=>({...ranking(name),member_id:'member-'+rank,rank,regular_attendance_3m:count,ghost_days:days});
+    const items=[ghost('우수회원',1,10),ghost('미출석회원',2,10),ghost('선납만료회원',3,0),ghost('최근출석회원',4,10,1),ghost('일수오류회원',5,'"><img src=x onerror=alert(1)>')];
+    const h=seedsHarness({request:async path=>{
+      if(path==='/api/rankings')return {items,today:'2026-12-21',updatedDate:'2026-11-16'};
+      if(path==='/api/ledger-lists/prepaid')return {data:{entries:[{name:'우수회원',expiresAt:'2027-05-01'},{name:'선납만료회원',expiresAt:'2026-12-20'}]}};
       if(path==='/api/ledger-lists/sponsors')return {data:{entries:[]}};
     }});
     await h.view.seeds(h.view.routeToken());const markup=h.app.querySelector('#seedList').innerHTML;
-    assert.equal((markup.match(/excellent-member-badge/g)||[]).length,1);assert.equal((markup.match(/ghost-member-badge/g)||[]).length,1);
-    assert.match(markup,/우수회원[\s\S]*?excellent-member-badge/);assert.match(markup,/미출석회원[\s\S]*?ghost-member-badge/);
+    const rows=markup.split('</tr>'),row=name=>rows.find(html=>html.includes(name));
+    assert.match(row('우수회원'),/excellent-member-badge/);
+    assert.doesNotMatch(row('우수회원'),/ghost-member-badge/);
+    assert.match(row('미출석회원'),/title="최근 3개월 정모 출석 0회 · 유령회원이 된 지 10일" aria-label="유령회원이 된 지 10일">유령회원 D\+10<\/span>/);
+    assert.match(row('선납만료회원'),/유령회원 D\+0<\/span>/);
+    assert.doesNotMatch(row('선납만료회원'),/excellent-member-badge/);
+    assert.doesNotMatch(row('최근출석회원'),/ghost-member-badge/);
+    assert.match(row('일수오류회원'),/aria-label="유령회원">유령회원<\/span>/);
+    assert.doesNotMatch(row('일수오류회원'),/<img|onerror|유령회원 D\+/,'invalid elapsed day values never enter badge markup');
   }
   {
-    const h=seedsHarness({failLists:true,rankings:[{...ranking(),regular_attendance_3m:0}]});await h.view.seeds(h.view.routeToken());
+    const h=seedsHarness({failLists:true,rankings:[{...ranking(),regular_attendance_3m:0,ghost_days:10}]});await h.view.seeds(h.view.routeToken());
     assert.match(h.app.innerHTML,/우수회원 표시를 불러오지 못했습니다/,'ordinary list API failures clear badge state and show a status message');
     assert.doesNotMatch(h.app.innerHTML,/excellent-member-badge/,'failed list reads do not keep stale badges');
     assert.doesNotMatch(h.app.innerHTML,/ghost-member-badge/,'unknown excellent-member state never mislabels a member as ghost');

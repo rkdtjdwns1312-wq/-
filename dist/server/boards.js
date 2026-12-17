@@ -33,7 +33,7 @@ import { createShuttleInventory } from './shuttle-inventory-client.js';
 import { shuttleInventoryCss } from './shuttle-inventory-style.js';
 import { createScheduleInfo } from './schedule-info-client.js';
 import { scheduleInfoCss } from './schedule-info-style.js';
-import { monthsBefore,readAttendanceHistories,recentRegularAttendance } from './attendance-history.js';
+import { ghostMemberTiming,monthsBefore,readAttendanceHistories,recentRegularAttendance } from './attendance-history.js';
 
 function scoredState(row,delta,at){
   const d=delta||{attendance:0,wins:0,losses:0,points:0};
@@ -357,7 +357,14 @@ export default {async fetch(request,env){
         const sourceDate='2026-09-10';
         const updatedDate=weekly.settledAt?new Date(weekly.settledAt).toLocaleDateString('en-CA',{timeZone:'Asia/Seoul'}):sourceDate;
         const today=kstToday(),attendanceWindowStart=monthsBefore(today,3);
-        return json({items:results.map(r=>{const attendance_dates=attendanceHistories.get(r.member_id)||[],kinds=attendanceHistories.kinds?.get(r.member_id)||new Map(),attendance_entries=attendance_dates.map(date=>({date,kind:kinds.get(date)||'flash'})),regular_attendance_3m=recentRegularAttendance(attendance_entries,today);return {...weekly.member(r),cumulative_attendance:attendance_dates.length,attendance_dates,attendance_entries,regular_attendance_3m};}),source:'콕끼리 시드 관리표.xlsx',sourceDate,updatedDate,today,attendanceWindowStart,displaySettlementId:weekly.scheduleId});
+        const items=results.map(r=>{
+          const attendance_dates=attendanceHistories.get(r.member_id)||[];
+          const kinds=attendanceHistories.kinds?.get(r.member_id);
+          const attendance_entries=attendance_dates.map(date=>({date,kind:kinds?.get(date)||'flash'}));
+          const regular_attendance_3m=recentRegularAttendance(attendance_entries,today);
+          return {...weekly.member(r),cumulative_attendance:attendance_dates.length,attendance_dates,attendance_entries,regular_attendance_3m,...ghostMemberTiming(attendance_entries,today,sourceDate)};
+        });
+        return json({items,source:'콕끼리 시드 관리표.xlsx',sourceDate,updatedDate,today,attendanceWindowStart,displaySettlementId:weekly.scheduleId});
       }
       if(path==='/api/people'&&request.method==='POST'){
         if(!key||request.headers.get('x-kokkiri-editor')!==key)return json({error:'운영진만 추가할 수 있습니다.'},403);

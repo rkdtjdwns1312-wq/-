@@ -74,6 +74,15 @@ assert.ok(operatorHtml.includes('<nav class="operator-nav"'),'operator pages mus
 assert.ok(operatorHtml.includes('class="operator-layout"'),'operator layout must reserve room for its sidebar');
 const rankings=await worker.fetch(new Request(origin+'/api/rankings'),env);assert.equal(rankings.status,200);const rankingData=await rankings.json();assert.equal(rankingData.items.length,61);assert.equal(rankingData.source,'콕끼리 시드 관리표.xlsx');assert.equal(rankingData.sourceDate,'2026-09-10');assert.equal(rankingData.updatedDate,'2026-09-10');
 assert.ok(rankingData.items.every(row=>Number.isInteger(row.cumulative_attendance)&&Array.isArray(row.attendance_dates)&&row.cumulative_attendance===row.attendance_dates.length),'rankings API must return consistent cumulative attendance dates');
+const membersWithoutRegularAttendance=rankingData.items.filter(row=>!row.attendance_entries.some(entry=>entry.kind==='regular'&&entry.date<=rankingData.today));
+assert.ok(membersWithoutRegularAttendance.length>0);
+const fallbackGhostStart='2026-12-11';
+const fallbackGhostDays=(Date.parse(rankingData.today)-Date.parse(fallbackGhostStart))/86_400_000;
+for(const row of membersWithoutRegularAttendance){
+  assert.equal(row.regular_attendance_3m,0);
+  assert.equal(row.ghost_since,fallbackGhostStart);
+  assert.equal(row.ghost_days,fallbackGhostDays>=0?fallbackGhostDays:null);
+}
 const sio=rankingData.items.find(row=>row.name==='시오'),newMember=rankingData.items.find(row=>row.name==='호잇');assert.equal(sio.points,99);assert.equal(sio.seed,'B+');assert.equal(newMember.points,123);assert.equal(newMember.seed,'A+');
 // 주밤(115)·로토(104): the sheet said A+, the operator confirmed A on 2026-09-12; seeds follow the points rule everywhere, including the roster shown to operators.
 const jubam=rankingData.items.find(row=>row.name==='주밤'),roto=rankingData.items.find(row=>row.name==='로토');assert.equal(jubam.points,115);assert.equal(jubam.seed,'A');assert.equal(roto.points,104);assert.equal(roto.seed,'A');

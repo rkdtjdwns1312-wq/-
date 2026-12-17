@@ -14,7 +14,8 @@ export async function runAttendanceHistoryUIChecks(){
   assert.ok(source.includes("groups.regular.length+'회")&&source.includes("groups.flash.length+'회"),'dialog exposes separate regular and flash attendance counts');
   assert.ok(source.includes('data-attendance-kind="regular"')&&source.includes('data-attendance-kind="flash"'),'attendance type buttons switch the visible vertical date list');
   assert.ok(source.includes('regular_attendance_3m')&&source.includes('ghost-member-badge'),'members with zero regular attendance in the recent window receive the ghost badge');
-  assert.ok(source.includes('!isExcellent(row.name)'),'excellent members are excluded from ghost-member labeling');
+  assert.ok(source.includes('||isExcellent(row.name))return'),'excellent members are excluded from ghost-member labeling');
+  assert.ok(source.includes('Number.isSafeInteger(days)&&days>=0')&&source.includes("' D+'+days"),'ghost badges render validated elapsed days, including D+0');
   console.log('PASS: seed ranking shows clickable cumulative attendance and a recent-first vertical date dialog.');
 }
 

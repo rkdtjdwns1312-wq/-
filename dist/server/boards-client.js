@@ -746,7 +746,15 @@ export function client(EDITOR,ADMIN,createScheduleTools,createLiveView,MEMBER=fa
     }
     let rankingData=await load();if(!rankingData)return;let ranking=rankingData.items;syncOperators(ranking);
     const isExcellent=name=>excellentNames.has(String(name||'').normalize('NFC').trim());
-    const ghostMemberBadge=row=>!excellentUnavailable&&Number(row.regular_attendance_3m)===0&&!isExcellent(row.name)?'<span class="ghost-member-badge" title="최근 3개월 정모 출석 0회" aria-label="유령회원">유령회원</span>':'';
+    function ghostMemberBadge(row){
+      if(excellentUnavailable||Number(row.regular_attendance_3m)!==0||isExcellent(row.name))return '';
+      const days=row.ghost_days;
+      const hasDays=Number.isSafeInteger(days)&&days>=0;
+      const elapsed=hasDays?'유령회원이 된 지 '+days+'일':'유령회원';
+      const title='최근 3개월 정모 출석 0회'+(hasDays?' · '+elapsed:'');
+      const label='유령회원'+(hasDays?' D+'+days:'');
+      return '<span class="ghost-member-badge" title="'+esc(title)+'" aria-label="'+esc(elapsed)+'">'+esc(label)+'</span>';
+    }
     const ud=(rankingData.updatedDate||'2026-09-10').split('-'),updatedText=(+ud[0])+'년 '+(+ud[1])+'월 '+(+ud[2])+'일';
     function movement(row){if(Number(row.rank_protected)===1)return '<span class="rank-protected">보호적용</span>';const d=Number(row.rank_movement)||0;if(!d)return '<span class="muted">-</span>';return d>0?'<span class="rank-movement">▲ '+d+'</span>':'<span class="rank-down">▼ '+(-d)+'</span>';}
     function pointsMove(row){if(row.previous_points==null||row.previous_points===row.points)return '';const d=row.points-row.previous_points;return d>0?'<span class="pts-delta rank-movement">▲'+d+'</span>':'<span class="pts-delta rank-down">▼'+(-d)+'</span>';}
