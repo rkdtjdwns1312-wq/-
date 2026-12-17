@@ -3,6 +3,10 @@ export const ledgerCss=`
 .ledger-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .ledger-actions{display:flex;gap:8px;flex-wrap:wrap}
 .ledger-actions button,.ledger button{min-height:44px;white-space:nowrap}
+.ledger-period{display:grid;gap:10px;margin:16px 0}
+.ledger-period-group{display:flex;flex-wrap:wrap;gap:6px}
+.ledger-period-group button{min-width:48px;padding:6px 10px}
+.ledger-period-group button[aria-pressed=true]{background:#176337;color:#fff;border-color:#176337}
 .ledger-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:18px 0}
 .ledger-summary>div{min-width:0;background:#f6faf7;border:1px solid #e1ece4;border-radius:12px;padding:12px;color:#54715f;font-size:.9rem}
 .ledger-summary>div:last-child{background:#edf8f0;border-color:#cfe6d5}

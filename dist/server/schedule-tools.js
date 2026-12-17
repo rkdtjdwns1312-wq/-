@@ -86,10 +86,15 @@ export function createScheduleTools(){
     const games=round.g.map((game,mi)=>{
       if(!game.some(name=>replacements.has(name)))return game;
       affected.push(mi);
-      return game.map(name=>replacements.get(name)||name);
+      const next=game.map(name=>replacements.get(name)||name);
+      if(game.manualEntry)next.manualEntry=true;
+      return next;
     });
     const availableSet=new Set(available);
-    if(games.some(game=>game.length!==4||new Set(game).size!==4||game.some(name=>!availableSet.has(name))))throw Error('이 라운드의 대진을 확인한 뒤 휴식자를 다시 지정해주세요.');
+    if(games.some(game=>{
+      const assigned=game.manualEntry?game.filter(Boolean):game;
+      return game.length!==4||new Set(assigned).size!==assigned.length||assigned.some(name=>!availableSet.has(name));
+    }))throw Error('이 라운드의 대진을 확인한 뒤 휴식자를 다시 지정해주세요.');
     round.g=games;
     for(const mi of affected){
       if(d.results)delete d.results[ri+'-'+mi];
@@ -101,7 +106,7 @@ export function createScheduleTools(){
   function partnerSummary(schedule){
     const counts=new Map();
     for(const round of schedule||[])if(round.method!=='random')for(const match of round.g||[]){
-      if(match.length!==4)continue;
+      if(match.length!==4||!match.every(Boolean))continue;
       for(const names of [match.slice(0,2),match.slice(2,4)]){
         const ordered=[...names].sort(),key=JSON.stringify(ordered);
         const item=counts.get(key)||{names:ordered,count:0};item.count++;counts.set(key,item);
@@ -235,9 +240,17 @@ export function createScheduleTools(){
     if(!match||!Number.isInteger(si)||si<0||si>=match.length)throw Error('교환할 선수 자리를 확인해주세요.');
     const previous=match[si];
     if(next===previous)return;
-    if(!availableNames(d,ri).includes(next)){
+    if(!(match.manualEntry&&next==='')&&!availableNames(d,ri).includes(next)){
       if(departed(d,next,ri))throw Error('조퇴 설정으로 이 라운드에는 참가할 수 없는 사람입니다.');
       throw Error('이 라운드에 아직 도착하지 않은 참가자는 넣을 수 없어요.');
+    }
+    if(match.manualEntry){
+      if(next&&match.includes(next))throw Error('같은 코트에는 한 사람을 두 번 넣을 수 없어요.');
+      match[si]=next;
+      if(d.results)delete d.results[ri+'-'+mi];
+      if(d.matchProgress)delete d.matchProgress[ri+'-'+mi];
+      refreshRound(d,ri);
+      return;
     }
     // Prefer the visible position in this game. Legacy extra games may contain
     // the same player more than once; never guess which other court to change.

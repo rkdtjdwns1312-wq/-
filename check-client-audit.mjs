@@ -193,75 +193,6 @@ async function checkLatestDrawPoints(){
   }
 }
 
-async function checkAddedCourtBalance(){
-  const members=[['주밤',116],['아식스',110],['두진',97],['시오',104]].map(([name,points],i)=>({id:'extra-'+i,name,points}));
-  const fixture=()=>({id:'local-extra',operation:'original',names:members.map(p=>p.name),participantIds:members.map(p=>p.id),schedule:[{method:'same',g:[members.map(p=>p.name)],rest:[]}],results:{'0-0':'a'}});
-  const make=(initial=fixture())=>{
-    const messages=[],paint={innerHTML:''};let read=async()=>members;
-    const scope={initial,editRoster:members,scheduleTools:createScheduleTools(),getPeople:()=>read(),alert:text=>messages.push(text),message:text=>messages.push(text),$:()=>paint,scheduleHTML:()=>'<updated/>'};
-    const h=new Function(...Object.keys(scope),'let draft=initial,routeToken=1,saving=false,addingCourt=false;function changed(){draft.operation="changed";}'+actual('addBalancedCourt')+';return {addBalancedCourt,current:()=>draft,navigate(){draft=null;routeToken++;}};')(...Object.values(scope));
-    return {...h,messages,paint,setRead(fn){read=fn;}};
-  };
-  for(const method of ['same','balanced']){
-    const h=make(),d=h.current();d.schedule[0].method=method;const original=structuredClone(d.schedule[0].g[0]);
-    await h.addBalancedCourt(0);
-    assert.deepEqual(d.schedule[0].g[0],original,'adding a court does not reorder a manually chosen existing team');
-    assert.deepEqual(d.results,{'0-0':'a'},'adding a court does not alter a recorded existing game');
-    assert.deepEqual(d.schedule[0].g[1],['주밤','두진','아식스','시오'],'a repeated same-four history changes only the added court to different partner teams');
-  }
-  {
-    const partnerMembers=[['가',100],['나',99],['다',98],['라',97]].map(([name,points],i)=>({id:'partner-'+i,name,points}));
-    const round=(method,g=[],rest=partnerMembers.map(p=>p.name))=>({method,g,rest});
-    const draft={id:'random-history',operation:'original',names:partnerMembers.map(p=>p.name),participantIds:partnerMembers.map(p=>p.id),schedule:[round('random',[['가','라','나','다']]),round('same')]};
-    const h=make(draft);h.setRead(async()=>partnerMembers);
-    await h.addBalancedCourt(1);
-    assert.deepEqual(draft.schedule[1].g,[['가','라','나','다']],'a random-round partner history must not influence an added same court');
-  }
-  {
-    const partnerMembers=[['가',100],['나',99],['다',98],['라',97]].map(([name,points],i)=>({id:'same-cycle-'+i,name,points}));
-    const round=(method,g=[],rest=partnerMembers.map(p=>p.name))=>({method,g,rest});
-    const draft={id:'future-same',operation:'original',names:partnerMembers.map(p=>p.name),participantIds:partnerMembers.map(p=>p.id),schedule:[round('same'),round('same')]};
-    const h=make(draft);h.setRead(async()=>partnerMembers);
-    await h.addBalancedCourt(0);
-    assert.deepEqual(draft.schedule[0].g,[['가','라','나','다']],'an added court in an earlier same round uses that round\'s first cycle, ignoring later same rounds');
-    assert.deepEqual(draft.schedule[1].g,[],'adding an earlier same court must not alter a later same round');
-  }
-  {
-    const partnerMembers=[['가',100],['나',99],['다',98],['라',97]].map(([name,points],i)=>({id:'same-cycle-'+i,name,points}));
-    const round=(method,g=[],rest=partnerMembers.map(p=>p.name))=>({method,g,rest});
-    const draft={id:'second-same',operation:'original',names:partnerMembers.map(p=>p.name),participantIds:partnerMembers.map(p=>p.id),schedule:[round('same'),round('same')]};
-    const h=make(draft);h.setRead(async()=>partnerMembers);
-    await h.addBalancedCourt(1);
-    assert.deepEqual(draft.schedule[1].g,[['가','다','나','라']],'an added court in a later same round uses the count of earlier same rounds');
-  }
-  {
-    const partnerMembers=[['가',100],['나',99],['다',98],['라',97]].map(([name,points],i)=>({id:'same-cycle-'+i,name,points}));
-    const round=(method,g=[],rest=partnerMembers.map(p=>p.name))=>({method,g,rest});
-    const draft={id:'third-interleaved-same',operation:'original',names:partnerMembers.map(p=>p.name),participantIds:partnerMembers.map(p=>p.id),schedule:[round('same'),round('random'),round('same'),round('balanced'),round('same'),round('same')]};
-    const h=make(draft);h.setRead(async()=>partnerMembers);
-    await h.addBalancedCourt(4);
-    assert.deepEqual(draft.schedule[4].g,[['가','나','다','라']],'a third same round counts only earlier same rounds when random and balanced rounds are interleaved');
-    await h.addBalancedCourt(4);
-    assert.deepEqual(draft.schedule[4].g,[['가','나','다','라'],['가','나','다','라']],'adding a second court to one same round must not advance the same-round cycle');
-  }
-  {
-    const partnerMembers=[['가',100],['나',99],['다',98],['라',97]].map(([name,points],i)=>({id:'partner-'+i,name,points}));
-    const round=(method,g=[],rest=partnerMembers.map(p=>p.name))=>({method,g,rest});
-    const draft={id:'later-history',operation:'original',names:partnerMembers.map(p=>p.name),participantIds:partnerMembers.map(p=>p.id),schedule:[round('balanced'),round('same',[['가','라','나','다']]) ]};
-    const h=make(draft);h.setRead(async()=>partnerMembers);
-    await h.addBalancedCourt(0);
-    assert.deepEqual(draft.schedule[0].g,[['가','다','나','라']],'a later non-random round must prevent repeated partners in an added balanced court');
-  }
-  for(const scenario of ['closed','edited','failure']){
-    const h=make(),d=h.current(),read=deferred();let calls=0;h.setRead(()=>{calls++;return read.promise;});
-    const pending=h.addBalancedCourt(0);await h.addBalancedCourt(0);assert.equal(calls,1,'extra court double click shares one pending operation');
-    if(scenario==='closed')h.navigate();if(scenario==='edited')d.operation='another-edit';
-    if(scenario==='failure')read.reject(Error('offline'));else read.resolve(members);
-    await pending;assert.equal(d.schedule[0].g.length,1,'stale or failed extra court read must not modify the draft');
-    if(scenario!=='closed')assert.ok(h.messages.length);
-  }
-}
-
 function checkPartnerSummaryDisplay(){
   const d={names:[],schedule:[]};
   const render=summary=>compile('scheduleHTML',{people:[],scheduleTools:{availableNames:()=>[],matchState:()=> 'waiting',partnerSummary:()=>summary,scoreGap:()=>null},esc,nameHTML:esc,viewRound:1});
@@ -494,7 +425,6 @@ export async function runClientAuditChecks(){
   await checkPickerCancelIsolation();
   await checkPickerLocalNamesAndNavigation();
   await checkLatestDrawPoints();
-  await checkAddedCourtBalance();
   checkPartnerSummaryDisplay();
   checkMatchWarnings();
   checkEditorRosterIsolation();

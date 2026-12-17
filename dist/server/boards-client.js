@@ -150,7 +150,7 @@ export function client(EDITOR,ADMIN,createScheduleTools,createLiveView,MEMBER=fa
     closeList();
     return parts.join('');
   }
-  let people=[],peopleRead=0,draft=null,editRoster=people,dirty=false,routeToken=0,detailRead=0,saving=false,lastHash=location.hash||'#home',viewRound=1,pollTimer=null,recordingResult=false,ending=false,unsettling=false,addingCourt=false,emergencySubstituteOpening=false,pendingMemberTarget='',activeMemberContent=false,memberSessionRead=0,memberAuthEpoch=0,memberLoginPending=false,memberLoginPendingOwner=0;
+  let people=[],peopleRead=0,draft=null,editRoster=people,dirty=false,routeToken=0,detailRead=0,saving=false,lastHash=location.hash||'#home',viewRound=1,pollTimer=null,recordingResult=false,ending=false,unsettling=false,emergencySubstituteOpening=false,pendingMemberTarget='',activeMemberContent=false,memberSessionRead=0,memberAuthEpoch=0,memberLoginPending=false,memberLoginPendingOwner=0;
   let liveView=null,historyView=null;
   const stopPoll=()=>{if(pollTimer){clearInterval(pollTimer);pollTimer=null;}liveView?.stop();historyView?.stop();};
   function renderPublicHome(){
@@ -342,9 +342,14 @@ export function client(EDITOR,ADMIN,createScheduleTools,createLiveView,MEMBER=fa
       const points=Number(value);return Number.isFinite(points)?points:null;
     };
     const playerScore=(name)=>{const points=participantScore(name);return '<span class="player-score"'+(points===null?' aria-label="시드 점수 확인 불가"':' aria-label="시드 점수 '+esc(String(points))+'점"')+'>'+(points===null?'—':esc(String(points))+'점')+'</span>';};
-    const cell=(m,mi,ri,si)=>editing
-      ? '<span class="player-with-score"><select aria-label="'+(ri+1)+'라운드 '+(mi+1)+'대진 '+(si+1)+'번째 참가자" data-r="'+ri+'" data-m="'+mi+'" data-s="'+si+'">'+scheduleTools.availableNames(d,ri).map(p=>'<option'+(p===m[si]?' selected':'')+'>'+esc(p)+'</option>').join('')+'</select>'+playerScore(m[si])+'</span>'
-      : '<span class="player-with-score"><span class="player">'+nameHTML(m[si])+'</span>'+playerScore(m[si])+'</span>';
+    const cell=(m,mi,ri,si)=>{
+      const name=m[si];
+      if(!editing)return '<span class="player-with-score"><span class="player">'+nameHTML(name)+'</span>'+playerScore(name)+'</span>';
+      let options=scheduleTools.availableNames(d,ri);
+      if(m.manualEntry)options=options.filter(p=>p===name||!m.includes(p));
+      const placeholder=m.manualEntry?'<option value=""'+(name?'':' selected')+'>참가자 선택</option>':'';
+      return '<span class="player-with-score"><select aria-label="'+(ri+1)+'라운드 '+(mi+1)+'대진 '+(si+1)+'번째 참가자" data-r="'+ri+'" data-m="'+mi+'" data-s="'+si+'">'+placeholder+options.map(p=>'<option value="'+esc(p)+'"'+(p===name?' selected':'')+'>'+esc(p)+'</option>').join('')+'</select>'+(name?playerScore(name):'')+'</span>';
+    };
     const team=(m,mi,ri,a,b)=>'<div class="team">'+cell(m,mi,ri,a)+'<span class="team-amp">·</span>'+cell(m,mi,ri,b)+'</div>';
     const isVoid=m=>Array.isArray(d.absent)&&d.absent.length>0&&m.some(n=>d.absent.includes(n));
     const multi=!editing&&d.schedule.length>1;
@@ -363,12 +368,13 @@ export function client(EDITOR,ADMIN,createScheduleTools,createLiveView,MEMBER=fa
       const adjacentFourNote=editing&&r.method==='balanced'&&r.g.length===1?'<p class="edit-info adjacent-four-note">출전 인원이 4명뿐이라 다른 박스와 섞지 않고 예외 편성했습니다.</p>':'';
       return '<section class="round" data-round-panel="'+(ri+1)+'"'+(multi&&(ri+1)!==vr?' hidden':'')+'><div class="round-head"><span class="round-badge">'+esc(r.round)+'R</span><h3>'+esc(r.round)+' 라운드</h3><span class="round-tag">'+methodLabel+(scored?'':' · 점수 미반영')+'</span></div>'+empty+adjacentFourNote+'<div class="matches">'+r.g.map((m,mi)=>{
         const key=ri+'-'+mi,result=results[key],voidM=isVoid(m),state=scheduleTools.matchState(d,ri,mi);
-        const showWin=scored&&!voidM&&(showResults||result),locked=Boolean(d.settledAt)&&!editing;
+        const incomplete=editing&&m.manualEntry&&!m.every(Boolean);
+        const showWin=!incomplete&&scored&&!voidM&&(showResults||result),locked=Boolean(d.settledAt)&&!editing;
         const twrap=(a,b,side)=>'<div class="team-wrap wrap-'+side+((!voidM&&result===side)?' win':'')+'">'+team(m,mi,ri,a,b)+'</div>';
         const mid=(scored&&!voidM)?'<div class="vs-cluster">'+(showWin?winBtn(key,'a',result,locked):'')+'<b class="vs">VS</b>'+(showWin?winBtn(key,'b',result,locked):'')+'</div>':'<b class="vs">VS</b>';
-        const gap=scored?scheduleTools.scoreGap(m,d,roster):null;
-        const gapWarning=!scored?'':gap===null?'<div class="seed-gap-unavailable" role="note">시드 점수를 확인할 수 없어 점수 차이를 계산하지 못했습니다.</div>':gap>=30?'<div class="seed-gap-warning" role="note"><span aria-hidden="true">⚠️</span><span>상당한 시드 점수 차이가 존재하는 대진 입니다.</span></div>':'';
-        const partnerWarning=scored&&[m.slice(0,2),m.slice(2,4)].some(pair=>repeatedPartnerPairs.has(JSON.stringify([...pair].sort())))?'<div class="partner-duplicate-warning" role="note"><span aria-hidden="true">⚠️</span><span>파트너가 중복된 대진입니다.</span></div>':'';
+        const gap=scored&&!incomplete?scheduleTools.scoreGap(m,d,roster):null;
+        const gapWarning=!scored||incomplete?'':gap===null?'<div class="seed-gap-unavailable" role="note">시드 점수를 확인할 수 없어 점수 차이를 계산하지 못했습니다.</div>':gap>=30?'<div class="seed-gap-warning" role="note"><span aria-hidden="true">⚠️</span><span>상당한 시드 점수 차이가 존재하는 대진 입니다.</span></div>':'';
+        const partnerWarning=scored&&!incomplete&&[m.slice(0,2),m.slice(2,4)].some(pair=>repeatedPartnerPairs.has(JSON.stringify([...pair].sort())))?'<div class="partner-duplicate-warning" role="note"><span aria-hidden="true">⚠️</span><span>파트너가 중복된 대진입니다.</span></div>':'';
         let note='';
         if(voidM)note='<div class="match-result"><span class="random-note void-note">불참자가 있어 무효 경기예요. 점수에 반영되지 않아요.</span></div>';
         else if(!scored)note='<div class="match-result"><span class="random-note">랜덤 경기예요. 승패는 점수에 반영되지 않아요.</span></div>';
@@ -489,43 +495,34 @@ export function client(EDITOR,ADMIN,createScheduleTools,createLiveView,MEMBER=fa
     }
     dialog.showModal();
   }
-  async function addBalancedCourt(ri){
-    if(!draft||saving||addingCourt)return;
-    const d=draft,r=d.schedule[ri],token=routeToken,operation=d.operation;
+  function addCourt(ri){
+    if(!draft||saving)return;
+    const d=draft,r=d.schedule[ri];
     if(!r)return;
     if(r.g.length>=20)return alert('한 라운드에는 최대 20개의 대진을 만들 수 있어요.');
-    const pool=[...(r.rest||[]),...scheduleTools.availableNames(d,ri)],four=[...new Set(pool)].slice(0,4);
-    if(four.length<4)return alert('코트를 추가하려면 이 라운드에 참여 가능한 인원이 4명 이상 필요해요.');
-    addingCourt=true;
-    const active=()=>draft===d&&routeToken===token;
-    try{
-      let match=four,latest=editRoster;
-      if(r.method!=='random'){
-        latest=await getPeople(true);
-        if(!active()||saving)return;
-        if(d.operation!==operation)throw Error('대진 내용이 바뀌었습니다. 코트 추가를 다시 눌러주세요.');
-        const byId=new Map(latest.map(p=>[p.id,p])),byName=new Map(latest.map(p=>[p.name,p]));
-        const player=name=>{const index=d.names.indexOf(name),id=d.participantIds?.[index],p=id?byId.get(id):byName.get(name);return {id:id||name,name,points:p?Number(p.points):0};};
-        const previous=d.schedule.filter(round=>round.method!=='random').flatMap(round=>round.g.map(group=>group.map(player)));
-        const sameIndex=d.schedule.slice(0,ri).filter(round=>round.method==='same').length;
-        match=scheduleTools.balanceFour(four.map(player),r.method||'balanced',previous,sameIndex).map(p=>p.name);
-      }
-      if(!active()||saving)return;
-      editRoster=latest;r.g.push(match);scheduleTools.refreshRound(d,ri);changed();$('editMatches').innerHTML=scheduleHTML(d,true,true,editRoster);
-    }catch(error){if(active())message(error.message||'최신 점수를 불러오지 못했습니다. 코트 추가를 다시 눌러주세요.',true);}
-    finally{addingCourt=false;}
+    if(scheduleTools.availableNames(d,ri).length<4)return alert('코트를 추가하려면 이 라운드에 참여 가능한 인원이 4명 이상 필요해요.');
+    rosterPickerOwner++;
+    const match=['','','',''];
+    // Array properties are local to the editor and omitted by JSON.stringify.
+    match.manualEntry=true;
+    const mi=r.g.push(match)-1;
+    changed();
+    const matches=$('editMatches');
+    matches.innerHTML=scheduleHTML(d,true,true,editRoster);
+    matches.querySelector('select[data-r="'+ri+'"][data-m="'+mi+'"][data-s="0"]')?.focus();
   }
   function editSchedule(d,roster=people){
     stopPoll();startDraft(d);draft.results=draft.results||{};draft.absent=Array.isArray(draft.absent)?draft.absent:[];
     editRoster=roster;
-    app.innerHTML=crumb('schedule')+'<section class="panel detail"><h1>'+(d.version?'대진표 수정':'대진표 저장')+'</h1><label>대진 제목<input id="editTitle" maxlength="120" placeholder="비워두면 오늘 날짜와 시간이 제목이 됩니다" value="'+esc(d.title)+'"></label><div class="edit-info">선수를 선택하면 같은 라운드의 두 자리가 맞교환됩니다. 휴식자를 넣으면 빠진 선수가 휴식으로 이동합니다. 바뀐 대진의 승패·진행 상태는 초기화됩니다. 승패를 유지한 채 한 자리만 바꾸려면 대진표 화면의 긴급교체를 이용하세요. 승패 기록과 대진 마감(점수 확정)은 저장한 뒤 대진표 화면에서 합니다. 랜덤 라운드는 승패를 기록하지 않아요.</div><div class="sticky-actions"><button id="changeParticipants">참가자·코트 변경</button><button id="savePost" class="primary">'+(d.version?'대진·승패 저장':'대진 저장')+'</button><button id="cancelEdit">취소</button></div><div id="editMatches">'+scheduleHTML(draft,true,true,editRoster)+'</div></section>';
-    if(typeof EDITOR!=='undefined'&&!EDITOR){$('editTitle').readOnly=true;app.querySelector('.edit-info').textContent='선수를 선택하면 같은 라운드의 두 자리가 맞교환됩니다. 휴식자를 넣으면 빠진 선수가 휴식으로 이동합니다. 바뀐 대진의 승패·진행 상태는 초기화됩니다.';}
+    const editHelp='추가한 코트는 빈칸에서 4명을 선택합니다. 같은 라운드에서 이미 뛰는 선수도 추가 코트에 넣을 수 있습니다. 기존 코트에서 선수를 선택하면 같은 라운드의 두 자리가 맞교환됩니다. 휴식자를 넣으면 빠진 선수가 휴식으로 이동합니다. 바뀐 대진의 승패·진행 상태는 초기화됩니다.';
+    app.innerHTML=crumb('schedule')+'<section class="panel detail"><h1>'+(d.version?'대진표 수정':'대진표 저장')+'</h1><label>대진 제목<input id="editTitle" maxlength="120" placeholder="비워두면 오늘 날짜와 시간이 제목이 됩니다" value="'+esc(d.title)+'"></label><div class="edit-info">'+editHelp+' 승패를 유지한 채 한 자리만 바꾸려면 대진표 화면의 긴급교체를 이용하세요. 승패 기록과 대진 마감(점수 확정)은 저장한 뒤 대진표 화면에서 합니다. 랜덤 라운드는 승패를 기록하지 않아요.</div><div class="sticky-actions"><button id="changeParticipants">참가자·코트 변경</button><button id="savePost" class="primary">'+(d.version?'대진·승패 저장':'대진 저장')+'</button><button id="cancelEdit">취소</button></div><div id="editMatches">'+scheduleHTML(draft,true,true,editRoster)+'</div></section>';
+    if(typeof EDITOR!=='undefined'&&!EDITOR){$('editTitle').readOnly=true;app.querySelector('.edit-info').textContent=editHelp;}
     $('editTitle').oninput=()=>{draft.title=$('editTitle').value;changed();};
     $('editMatches').onclick=e=>{
       const abs=e.target.closest('[data-absent-name]');
       if(abs){const name=abs.dataset.absentName;const i=draft.absent.indexOf(name);if(i>=0)draft.absent.splice(i,1);else draft.absent.push(name);changed();$('editMatches').innerHTML=scheduleHTML(draft,true,true,editRoster);return;}
       const add=e.target.closest('[data-add-court]');
-      if(add){void addBalancedCourt(+add.dataset.addCourt);return;}
+      if(add){addCourt(+add.dataset.addCourt);return;}
       const rest=e.target.closest('[data-pick-rest]');
       if(rest){openRestPicker(+rest.dataset.pickRest);return;}
       const del=e.target.closest('[data-del-court]');
@@ -552,6 +549,16 @@ export function client(EDITOR,ADMIN,createScheduleTools,createLiveView,MEMBER=fa
   }
   async function save(){
     if(saving||!draft)return;
+    if(draft.kind==='schedule'){
+      for(const [ri,round] of draft.schedule.entries()){
+        const mi=round.g.findIndex(match=>match.manualEntry&&!match.every(Boolean));
+        if(mi<0)continue;
+        const si=round.g[mi].findIndex(name=>!name);
+        message((ri+1)+'라운드 '+(mi+1)+'번 대진의 참가자 4명을 모두 선택해주세요.',true);
+        $('editMatches').querySelector('select[data-r="'+ri+'"][data-m="'+mi+'"][data-s="'+si+'"]')?.focus();
+        return;
+      }
+    }
     saving=true;app.querySelectorAll('button,input,select,textarea').forEach(el=>el.disabled=true);message('저장하는 중…');
     try{await persistDraft();draft=null;message('저장되었습니다. 게시판에서 언제든 다시 볼 수 있어요.');if(location.hash==='#home'||!location.hash)route();else location.hash='#home';}
     catch(e){message(e.message,true);}finally{saving=false;app.querySelectorAll('button,input,select,textarea').forEach(el=>el.disabled=false);}

@@ -43,11 +43,11 @@ function actual(name){
   assert.ok(index>=0,name);
   return script.slice(declarations[index].index,declarations[index+1].index);
 }
-const editorFunctions=['scheduleHTML','startDraft','changed','editSchedule','openRestPicker','persistDraft','save','openPicker'].map(actual).join('\n');
+const editorFunctions=['scheduleHTML','startDraft','changed','editSchedule','addCourt','openRestPicker','persistDraft','save','openPicker'].map(actual).join('\n');
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function editorHarness(EDITOR,api,getPeople=async()=>[]){
-  const screen=new Map(),modal=new Map(),state={checked:[]};
-  const element=()=>({textContent:'',value:'',focus(){},setAttribute(){},addEventListener(){},querySelector:()=>null});
+  const screen=new Map(),modal=new Map(),state={checked:[],focused:null},messages=[];
+  const element=()=>({textContent:'',value:'',focus(){},setAttribute(){},addEventListener(){},querySelector:selector=>({focus(){state.focused=selector;}})});
   function host(nodes,afterRender=()=>{}){
     return {
       get innerHTML(){return this.html;},
@@ -68,17 +68,23 @@ function editorHarness(EDITOR,api,getPeople=async()=>[]){
   const $=id=>modal.get(id)||screen.get(id);
   dialog.showModal=()=>{dialog.open=true;};
   dialog.close=()=>{dialog.open=false;dialog.onclose?.();};
-  const compile=Function('EDITOR','api','app','dialog','$','scheduleTools','esc','getPeople',`
+  const compile=Function('EDITOR','api','app','dialog','$','scheduleTools','esc','getPeople','messages',`
     let draft,editRoster,routeToken=1,dirty=false,saving=false,viewRound=1,rosterPickerOwner=0;
     const people=[],location={hash:'#post/rest-picker'};
-    const stopPoll=()=>{},crumb=()=>'',nameHTML=esc,winBtn=()=>'',matchStateControl=()=>'',message=()=>{};
+    const stopPoll=()=>{},crumb=()=>'',nameHTML=esc,winBtn=()=>'<button data-win>승</button>',matchStateControl=()=>'',message=(text,error)=>messages.push({text,error});
     const cancelEdit=()=>{};
     ${editorFunctions}
     return {editSchedule,scheduleHTML,current:()=>draft};
   `);
-  const editor=compile(EDITOR,api,app,dialog,$,tools,esc,getPeople);
+  const editor=compile(EDITOR,api,app,dialog,$,tools,esc,getPeople,messages);
   return {
-    ...editor,dialog,$,
+    ...editor,dialog,$,messages,focused:()=>state.focused,
+    addCourt(ri){
+      $('editMatches').onclick({target:{closest:selector=>selector==='[data-add-court]'?{dataset:{addCourt:String(ri)}}:null}});
+    },
+    choosePlayer(ri,mi,si,value){
+      $('editMatches').onchange({target:{matches:selector=>selector==='select',dataset:{r:String(ri),m:String(mi),s:String(si)},value}});
+    },
     open(ri){
       $('editMatches').onclick({target:{closest:selector=>selector==='[data-pick-rest]'?{dataset:{pickRest:String(ri)}}:null}});
     },
@@ -188,4 +194,54 @@ try{
   assert.match(member.dialog.innerHTML,/코트를 삭제하거나 참가자·코트 구성을 변경/);
   assert.doesNotMatch(member.dialog.innerHTML,/type="checkbox"/);
   console.log('PASS: round rest picker order, dialog race, pending selection and cancel, editor and member UI, duplicate appearances, reload, stale result rejection and score isolation.');
+
+  const addedPath='/api/posts/blank-added-court',names=[...'ABCDEFGHIJ'];
+  const originalGames=[[...'ABCD'],[...'EFGH']];
+  const data={title:'코트 추가 검사',names,courts:2,rounds:1,schedule:[{method:'balanced',g:originalGames}],results:{'0-0':'a'}};
+  const {data:initial}=await api(addedPath,{method:'PUT',body:JSON.stringify({kind:'schedule',version:0,operation:crypto.randomUUID(),data})});
+  await api(addedPath+'/progress',{method:'POST',body:JSON.stringify({key:'0-1',state:'playing',version:initial.version})});
+  const {data:original}=await api(addedPath);
+  const add=editorHarness(env.EDITOR_KEY,api,()=>assert.fail('manual court entry does not need a refreshed roster'));
+  const roster=names.map(name=>({name,points:100}));
+  add.editSchedule(original,roster);
+  add.addCourt(0);
+  const added=()=>add.current().schedule[0].g[2];
+  const thirdCard=()=>add.$('editMatches').innerHTML.split('<div class="match ').at(-1).split('</section>')[0];
+  assert.deepEqual([...added()],['','','','']);
+  assert.equal(add.focused(),'select[data-r="0"][data-m="2"][data-s="0"]');
+  assert.equal((thirdCard().match(/<option value="" selected>참가자 선택/g)||[]).length,4);
+  assert.doesNotMatch(thirdCard(),/seed-gap-|partner-duplicate-warning|data-win/);
+  const beforeAddingWrite=writes;
+  await add.$('savePost').onclick();
+  assert.equal(writes,beforeAddingWrite,'empty added court cannot save');
+  assert.match(add.messages.at(-1).text,/1라운드 3번 대진의 참가자 4명을 모두 선택/);
+  add.choosePlayer(0,2,0,'I');
+  add.choosePlayer(0,2,1,'J');
+  add.choosePlayer(0,2,2,'A');
+  const fourthSlot=thirdCard().match(/data-s="3">(.*?)<\/select>/)[1];
+  assert.doesNotMatch(fourthSlot,/value="(?:I|J|A)"/,'players already assigned to this court are omitted');
+  assert.match(fourthSlot,/value="E"/,'a player assigned to an existing court is still selectable');
+  await add.$('savePost').onclick();
+  assert.equal(writes,beforeAddingWrite,'partially filled added court cannot save');
+  assert.equal(add.focused(),'select[data-r="0"][data-m="2"][data-s="3"]');
+  add.choosePlayer(0,2,3,'E');
+  add.choosePlayer(0,2,0,'B');
+  assert.deepEqual(add.current().schedule[0].rest,['I'],'replacing an added court slot refreshes the round rest list');
+  add.choosePlayer(0,2,0,'');
+  assert.equal(added()[0],'','the placeholder can clear a selected slot');
+  add.choosePlayer(0,2,0,'I');
+  assert.throws(()=>tools.replacePlayer(add.current(),0,2,3,'I'),/같은 코트/);
+  assert.deepEqual([...added()],[...'IJAE']);
+  assert.deepEqual(add.current().schedule[0].g.slice(0,2),originalGames);
+  assert.deepEqual(add.current().results,original.results);
+  assert.deepEqual(add.current().matchProgress,original.matchProgress);
+  assert.match(thirdCard(),/data-win/,'the fully filled court can record a result');
+  await add.$('savePost').onclick();
+  assert.equal(writes,beforeAddingWrite+1);
+  const {data:stored}=await api(addedPath);
+  assert.deepEqual(stored.schedule[0].g,[...originalGames,[...'IJAE']]);
+  assert.deepEqual(stored.results,original.results);
+  assert.deepEqual(stored.matchProgress,original.matchProgress);
+  assert.equal(rankings(),baseline);
+  console.log('PASS: blank additional court editing, local-only assignments, same-court duplicate prevention, incomplete-save guard and existing game preservation after reload.');
 }finally{sqlite.close();}
