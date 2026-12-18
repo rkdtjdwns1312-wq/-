@@ -252,10 +252,220 @@ export function client(EDITOR,ADMIN,createScheduleTools,createLiveView,MEMBER=fa
   async function getPeople(force=false){if(force||!people.length){const request=++peopleRead,next=(await api('/api/people')).people;if(!Array.isArray(next))throw Error('최신 명단을 확인하지 못했습니다. 다시 시도해주세요.');if(request===peopleRead){people=next;syncOperators(people);}return next;}return people;}
   function nameOf(p){return people.some(q=>q.name===p.name&&q.id!==p.id)?p.name+' ('+(p.type==='member'?'회원':'게스트')+')':p.name;}
   const crumb=kind=>'<a class="crumb'+(kind?'':' home-return')+'" href="'+(kind?'#'+kind:'#home')+'">'+(kind?'← '+(kind==='schedule'?'대진표 목록':kind==='notice'?'공지사항 목록':'홈으로'):'홈으로 가기')+'</a>';
+  function openEventDraw(trigger,isCurrent){
+    const picker=$('eventDrawDialog');
+    if(!picker||picker.open||!isCurrent())return;
+    const key='kokkiri:event-draw',maxNames=300,maxLength=100,maxInput=30700,maxStoredLength=400000;
+    const normalize=name=>name.trim().normalize('NFC');
+    picker.innerHTML='<div class="dialog-head"><h2 id="eventDrawTitle">이벤트 추첨</h2><button type="button" id="eventDrawClose" aria-label="닫기" autofocus>×</button></div>'+
+      '<div class="event-draw-machine"><div class="event-draw-drum" aria-hidden="true"><span></span><span></span><span></span></div><div class="event-draw-result" aria-hidden="true" id="eventDrawResult">당첨자 추첨</div><p id="eventDrawCount" class="event-draw-count"></p><button type="button" id="eventDrawStart" class="primary" aria-describedby="eventDrawCount">추첨하기</button></div>'+
+      '<p id="eventDrawFeedback" class="event-draw-feedback" role="status" aria-live="polite" aria-atomic="true"></p>'+
+      '<fieldset id="eventDrawControls" class="event-draw-controls"><form id="eventDrawForm"><label for="eventDrawInput">참가자 이름</label><div class="event-draw-add"><textarea id="eventDrawInput" rows="2" maxlength="'+maxInput+'" placeholder="한 줄에 한 명 또는 쉼표로 구분"></textarea><button type="submit" id="eventDrawAdd">추가하기</button></div></form>'+
+      '<ul id="eventDrawNames" class="event-draw-names" aria-label="참가자 명단"></ul><div id="eventDrawHistory" hidden><h3>당첨 기록</h3><ol id="eventDrawWinners" class="event-draw-winners"></ol></div>'+
+      '<div class="event-draw-actions"><button type="button" id="eventDrawReset">추첨 초기화</button><button type="button" id="eventDrawClear" class="danger">명단 전체 삭제</button></div></fieldset>';
+    const form=$('eventDrawForm'),input=$('eventDrawInput'),feedback=$('eventDrawFeedback'),controls=$('eventDrawControls');
+    const result=$('eventDrawResult'),start=$('eventDrawStart'),closeButton=$('eventDrawClose'),reset=$('eventDrawReset'),clear=$('eventDrawClear');
+    const namesList=$('eventDrawNames'),history=$('eventDrawHistory'),winnersList=$('eventDrawWinners'),count=$('eventDrawCount');
+    const isOpen=()=>picker.open&&picker.isConnected&&isCurrent()&&picker.querySelector('#eventDrawForm')===form;
+    let state={names:[],winners:[]},saved,storageAvailable=false,invalidData=false,round=null,writing=false;
+
+    function validNames(names){
+      return Array.isArray(names)&&names.length<=maxNames&&new Set(names).size===names.length&&
+        names.every(name=>typeof name==='string'&&name.length>0&&name.length<=maxLength&&name===normalize(name)&&!/[\r\n,]/.test(name));
+    }
+    function adopt(raw){
+      state={names:[],winners:[]};invalidData=false;storageAvailable=true;saved=raw;
+      if(saved===null)return;
+      try{
+        if(saved.length>maxStoredLength)throw Error();
+        const data=JSON.parse(saved);
+        if(data?.version!==1||!validNames(data.names)||!validNames(data.winners)||
+          new Set([...data.names,...data.winners]).size>maxNames)throw Error();
+        state={names:data.names,winners:data.winners};
+      }catch{
+        invalidData=true;
+        feedback.textContent='저장된 추첨 정보를 읽을 수 없습니다. 명단 전체 삭제로 새 추첨을 준비할 수 있어요.';
+      }
+    }
+    function save(change,focus,recheckDraw=false){
+      if(writing)return;
+      writing=true;
+      controls.disabled=true;start.setAttribute('aria-disabled','true');
+      window.addEventListener('pagehide',close);
+      function finish(){
+        writing=false;
+        window.removeEventListener('pagehide',close);
+        if(isOpen()){controls.disabled=false;render();}
+      }
+      function failed(){
+        if(isOpen())feedback.textContent='추첨 정보를 저장하지 못했습니다. 브라우저 저장 설정을 확인해주세요.';
+      }
+      function commit(locked){
+        let success=false;
+        try{
+          if(!isOpen())return;
+          const storage=window.localStorage,latest=storage.getItem(key);
+          if(latest!==saved){
+            adopt(latest);
+            if(invalidData)return;
+            if(!locked||!recheckDraw){
+              feedback.textContent='다른 탭에서 추첨 정보가 바뀌었습니다. 반영된 명단을 확인하고 다시 시도해주세요.';
+              return;
+            }
+          }
+          const update=change();
+          if(!update)return;
+          const {next,notice}=update;
+          const data=JSON.stringify({version:1,...next});
+          storage.setItem(key,data);
+          saved=data;state=next;invalidData=false;success=true;
+          feedback.textContent=notice;
+        }catch{failed();}
+        finally{finish();}
+        if(success)focus?.();
+      }
+      const locks=window.navigator?.locks;
+      if(typeof locks?.request==='function'){
+        try{
+          locks.request(key,()=>commit(true)).catch(()=>{failed();finish();});
+        }catch{failed();finish();}
+      }else{
+        commit(false);
+      }
+    }
+    function render(){
+      const won=new Set(state.winners);
+      namesList.replaceChildren(...state.names.map(name=>{
+        const row=document.createElement('li'),label=document.createElement('span'),status=document.createElement('span'),remove=document.createElement('button');
+        label.className='event-draw-name';label.textContent=name;
+        status.className='event-draw-name-status';status.textContent=won.has(name)?'당첨':'후보';
+        remove.type='button';remove.textContent='삭제';remove.setAttribute('aria-label',name+' 삭제');
+        remove.onclick=()=>{
+          if(!isOpen()||round||writing)return;
+          save(()=>({
+            next:{...state,names:state.names.filter(item=>item!==name)},
+            notice:name+' 명단에서 삭제'+(won.has(name)?' · 당첨 기록은 유지됩니다.':'')
+          }),()=>input.focus());
+        };
+        row.append(label,status,remove);
+        return row;
+      }));
+      winnersList.replaceChildren(...state.winners.map(name=>{
+        const row=document.createElement('li');
+        row.textContent=name;
+        return row;
+      }));
+      history.hidden=!state.winners.length;
+      const remaining=state.names.filter(name=>!won.has(name)).length;
+      count.textContent=remaining?'남은 후보 '+remaining+'명 · 당첨 '+state.winners.length+'명':
+        state.names.length?'남은 후보가 없습니다.':'추첨할 이름을 추가해주세요.';
+      result.textContent=state.winners.length?'당첨 · '+state.winners.at(-1):'당첨자 추첨';
+      input.disabled=$('eventDrawAdd').disabled=!storageAvailable||invalidData;
+      start.setAttribute('aria-disabled',String(!storageAvailable||invalidData||!remaining));
+      reset.disabled=!state.winners.length;
+      clear.disabled=!storageAvailable||(!invalidData&&!state.names.length&&!state.winners.length);
+    }
+    function stopDraw(){
+      if(!round)return;
+      clearTimeout(round.timer);round=null;
+      window.removeEventListener('pagehide',close);
+      picker.classList.remove('event-draw-running');
+      controls.disabled=false;
+    }
+    function close(){
+      stopDraw();
+      window.removeEventListener('pagehide',close);
+      if(isOpen())picker.close();
+    }
+    function randomIndex(length){
+      const sample=new Uint32Array(1),range=2**32,limit=range-range%length;
+      for(let attempt=0;attempt<16;attempt++){
+        window.crypto.getRandomValues(sample);
+        if(sample[0]<limit)return sample[0]%length;
+      }
+      throw Error('추첨 난수를 생성하지 못했습니다.');
+    }
+    form.onsubmit=event=>{
+      event.preventDefault();
+      if(!isOpen()||round||writing||input.disabled)return;
+      if(input.value.length>maxInput){feedback.textContent='한 번에 최대 300명까지 입력할 수 있어요.';return;}
+      const entries=input.value.split(/[\r\n,]+/).map(normalize).filter(Boolean);
+      if(!entries.length){feedback.textContent='이름을 입력해주세요.';input.focus();return;}
+      if(entries.some(name=>name.length>maxLength)){feedback.textContent='이름은 100자 이내로 입력해주세요.';return;}
+      const names=[...new Set([...state.names,...entries])],added=names.length-state.names.length;
+      if(!added){feedback.textContent='이미 명단에 있는 이름입니다.';return;}
+      if(new Set([...names,...state.winners]).size>maxNames){feedback.textContent='명단과 당첨 기록을 합쳐 최대 300명까지 등록할 수 있어요.';return;}
+      const duplicates=entries.length-added;
+      save(()=>({
+        next:{...state,names},
+        notice:added+'명 추가했습니다.'+(duplicates?' 중복 '+duplicates+'명은 제외했습니다.':'')
+      }),()=>{input.value='';input.focus();});
+    };
+    reset.onclick=()=>{
+      if(isOpen()&&!round&&!writing&&state.winners.length&&confirm('당첨 기록을 초기화할까요? 참가자 명단은 유지됩니다.')&&isOpen()){
+        save(()=>({next:{...state,winners:[]},notice:'당첨 기록을 초기화했습니다.'}),()=>start.focus());
+      }
+    };
+    clear.onclick=()=>{
+      if(isOpen()&&!round&&!writing&&!clear.disabled&&confirm('참가자 명단과 당첨 기록을 모두 삭제할까요?')&&isOpen()){
+        save(()=>({next:{names:[],winners:[]},notice:'명단과 당첨 기록을 삭제했습니다.'}),()=>input.focus());
+      }
+    };
+    start.onkeydown=event=>{if(event.key==='Enter'&&event.repeat)event.preventDefault();};
+    start.onclick=event=>{
+      if(!isOpen()||round||writing||event.detail>1||!storageAvailable||invalidData)return;
+      const won=new Set(state.winners),candidates=state.names.filter(name=>!won.has(name));
+      if(!candidates.length){feedback.textContent=count.textContent;return;}
+      const reduceMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const draw={frame:0,timer:null};round=draw;
+      controls.disabled=true;start.setAttribute('aria-disabled','true');
+      feedback.textContent='추첨 중…';
+      if(!reduceMotion)picker.classList.add('event-draw-running');
+      function tick(){
+        if(round!==draw)return;
+        if(!isOpen()){stopDraw();return;}
+        if(!reduceMotion&&draw.frame<8){
+          result.textContent=candidates[draw.frame%candidates.length];draw.frame++;
+          draw.timer=setTimeout(tick,100);return;
+        }
+        stopDraw();
+        save(()=>{
+          const names=new Set(state.names),winners=new Set(state.winners);
+          const eligible=candidates.filter(name=>names.has(name)&&!winners.has(name));
+          if(!eligible.length){
+            feedback.textContent='명단이 바뀌어 이번 추첨의 남은 후보가 없습니다. 현재 명단을 확인해주세요.';
+            return null;
+          }
+          let winner;
+          try{winner=eligible[randomIndex(eligible.length)];}
+          catch{
+            feedback.textContent='이 브라우저에서 안전한 난수를 생성하지 못해 추첨을 중단했습니다.';
+            return null;
+          }
+          return {next:{...state,winners:[...state.winners,winner]},notice:'당첨 · '+winner};
+        },null,true);
+      }
+      window.addEventListener('pagehide',close);
+      draw.timer=setTimeout(tick,reduceMotion?150:0);
+    };
+    closeButton.onclick=close;
+    picker.oncancel=event=>{event.preventDefault();close();};
+    picker.onclose=()=>{if(!picker.open){stopDraw();if(trigger.isConnected&&isCurrent())trigger.focus();}};
+    try{adopt(window.localStorage.getItem(key));}
+    catch{feedback.textContent='이 브라우저의 저장소를 사용할 수 없습니다.';}
+    render();
+    picker.showModal();
+    closeButton.focus();
+  }
   async function home(){
     if(typeof activeMemberContent!=='undefined')activeMemberContent=false;
     const token=routeToken;
-    app.innerHTML='<section class="home-intro"><img class="home-court-banner" src="/mascot-court-banner.png" alt="왼쪽 리본을 단 콕끼리와 오른쪽 기존 콕끼리가 중앙 코트에서 배드민턴을 하는 모습" width="2172" height="724"></section><nav class="menus" aria-label="게시판"><a class="menu" href="#notice"><span class="menu-title">공지사항</span><small>함께 알아둘 모임 소식</small></a><a class="menu" href="#schedule"><span class="menu-title">대진표</span><small>날짜별 대진과 지난 게임</small></a><a class="menu" href="#live"><span class="menu-title">실시간대진</span><small>오늘의 자유대진</small></a><a class="menu" href="#seed"><span class="menu-title">시드현황</span><small>회원 · 게스트 시드 확인</small></a></nav><div class="home-ledger-actions"><a class="home-ledger-button" href="#ledger">회계장부</a></div><div id="mvpHome"></div>';
+    app.innerHTML='<section class="home-intro"><div class="home-banner-wrap"><img class="home-court-banner" src="/mascot-court-banner.png" alt="왼쪽 리본을 단 콕끼리와 오른쪽 기존 콕끼리가 중앙 코트에서 배드민턴을 하는 모습" width="2172" height="724"><button type="button" class="home-event-button" id="homeEventDraw" aria-haspopup="dialog">이벤트</button></div></section><dialog class="event-draw-dialog" id="eventDrawDialog" aria-labelledby="eventDrawTitle"></dialog><nav class="menus" aria-label="게시판"><a class="menu" href="#notice"><span class="menu-title">공지사항</span><small>함께 알아둘 모임 소식</small></a><a class="menu" href="#schedule"><span class="menu-title">대진표</span><small>날짜별 대진과 지난 게임</small></a><a class="menu" href="#live"><span class="menu-title">실시간대진</span><small>오늘의 자유대진</small></a><a class="menu" href="#seed"><span class="menu-title">시드현황</span><small>회원 · 게스트 시드 확인</small></a></nav><div class="home-ledger-actions"><a class="home-ledger-button" href="#ledger">회계장부</a></div><div id="mvpHome"></div>';
+    const trigger=$('homeEventDraw');
+    if(trigger){
+      const hash=location.hash;
+      trigger.onclick=()=>openEventDraw(trigger,()=>token===routeToken&&location.hash===hash&&trigger.isConnected);
+    }
     if(!memberAccess.allowed())return;
     try{const m=await api('/api/mvp');if(token!==routeToken)return;if(m&&Array.isArray(m.mvp)&&m.mvp.length&&m.settledAt&&(Date.now()-new Date(m.settledAt).getTime())/86400000<=5){const el=$('mvpHome');if(el)el.innerHTML='<a class="mvp-home" href="#post/'+encodeURIComponent(m.id)+'"><span class="mvp-home-cap">🥇 이번 정모 MVP</span><span class="mvp-title">'+esc(m.mvp.join(' '))+'</span></a>';}}catch(e){}
   }

@@ -38,7 +38,10 @@ function checkAccessContract(){
   const editor=createMemberAccess('editor-key',false);assert.equal(editor.allowed(),true);editor.revoke();assert.equal(editor.allowed(),true,'EDITOR always implies member access');
   assert.equal(memberMenuLabel(false),'회원권한');assert.equal(memberMenuLabel(true),'회원 로그아웃');
   assert.match(source,/menu\.append\(memberItem,opItem,adItem\)/,'the rendered access menu orders member access before operator access');
-  assert.doesNotMatch(source,/localStorage|actualPIN/i,'member UI never persists access locally or uses a PIN field name');
+  const drawCode=actual('openEventDraw'),memberSessionCode=source.replace(drawCode,'');
+  assert.doesNotMatch(memberSessionCode,/localStorage/i,'member UI never persists access locally');
+  assert.doesNotMatch(source,/actualPIN/i,'the client has no PIN field name');
+  assert.doesNotMatch(drawCode,/\b(?:EDITOR|ADMIN|MEMBER|memberAccess|actualPIN)\b/,'browser draw storage is independent of member and operator access');
 }
 
 async function checkPublicHomeMvp(){

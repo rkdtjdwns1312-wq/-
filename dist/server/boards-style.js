@@ -79,4 +79,42 @@ export const css=`
 .player-with-score{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:0;max-width:100%}.player-score{flex:none;color:#6d8277;font-size:.7rem;font-weight:600;line-height:1.3;white-space:nowrap}.player-score[aria-label="시드 점수 확인 불가"]{color:#a1aea7;font-weight:500}.edit-match .player-with-score{width:100%;justify-content:stretch}.edit-match .player-with-score select{flex:1;min-width:0}.edit-match .player-with-score .player-score{padding-right:2px}
 @media(max-width:390px){.player-with-score{gap:3px}.player-score{font-size:.66rem}.edit-match .player-with-score select{padding-left:8px;padding-right:8px}}
 .round .matches{grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}.round .team-wrap,.round .team{min-width:0}.round .player{max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:center}.round .player-with-score{min-width:0;max-width:100%;flex-wrap:nowrap}.round .player-with-score .player{min-width:0}
+.home-banner-wrap{position:relative;width:100%;min-width:0}
+.home-event-button{position:absolute;top:clamp(5px,1.3vw,14px);right:clamp(5px,1.3vw,14px);min-height:36px;padding:4px 13px;border:1px solid #03ac50;border-radius:999px;background:#fff;color:#20643a;font-size:.86rem;line-height:1.2;box-shadow:0 2px 8px #164a2920}
+.home-event-button:hover{background:#eafff1;border-color:#03b958}
+.home-event-button:focus-visible,.event-draw-dialog :focus-visible{outline:3px solid #06733b;outline-offset:3px}
+.event-draw-dialog{width:min(490px,calc(100% - 24px));max-height:calc(100dvh - 24px);padding:clamp(14px,4vw,24px);overscroll-behavior:contain}
+.event-draw-dialog::backdrop{background:rgb(19 53 34 / .48)}
+.event-draw-dialog .dialog-head button{padding:4px 12px;font-size:1.25rem;line-height:1.4}
+.event-draw-machine{margin-top:14px;padding:12px;border:1px solid #c4e9d2;border-radius:17px;background:linear-gradient(145deg,#f6fff9,#e1f7e9);text-align:center}
+.event-draw-drum{display:flex;align-items:flex-end;justify-content:center;gap:4px;width:100px;height:70px;margin:0 auto 8px;padding:0 6px 10px;border:3px solid #98d4ae;border-bottom:6px solid #2d8251;border-radius:54% 54% 30% 30%;background:radial-gradient(ellipse at top left,#fff,#caffdc80)}
+.event-draw-drum span{width:23px;height:23px;border-radius:50%;background:radial-gradient(circle at 32% 28%,#f4ffe6,#85cb56 50%,#4b932a);box-shadow:0 2px 2px #22613f30}
+.event-draw-drum span:nth-child(2){width:26px;height:26px;background:radial-gradient(circle at 32% 28%,#fffcdf,#ffdb70 50%,#d99726);transform:translateY(-10px)}
+.event-draw-drum span:nth-child(3){background:radial-gradient(circle at 32% 28%,#e6ffff,#82d8c7 50%,#2e9d87)}
+.event-draw-result{min-height:1.55em;color:#15582f;font-family:'Do Hyeon',sans-serif;font-size:1.45rem;line-height:1.3;overflow-wrap:anywhere}
+.event-draw-count{margin:4px 0 10px;color:#406852;font-size:.86rem}
+.event-draw-machine .primary{background:#067a3b!important;border-color:#067a3b}
+.event-draw-machine [aria-disabled=true]{opacity:.56;cursor:default}
+.event-draw-feedback{min-height:1.5em;margin:8px 0;color:#205b37;font-size:.88rem;overflow-wrap:anywhere}
+.event-draw-controls{min-width:0;margin:0;padding:0;border:0}
+.event-draw-controls label{margin:0 0 4px;font-size:.9rem;font-weight:700}
+.event-draw-add{display:flex;align-items:flex-start;gap:8px}
+.event-draw-add textarea{min-width:0;min-height:62px;padding:8px;font-size:.9rem}
+.event-draw-add button{flex:none}
+.event-draw-names,.event-draw-winners{max-height:150px;overflow:auto;margin:10px 0;padding:0;overscroll-behavior:contain}
+.event-draw-names:empty{display:none}
+.event-draw-names li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px;padding:5px 2px;border-bottom:1px solid #e0ebe4}
+.event-draw-name,.event-draw-winners li{overflow-wrap:anywhere}
+.event-draw-name-status{color:#20643a;font-size:.8rem}
+.event-draw-names button{padding:4px 9px;font-size:.8rem}
+.event-draw-controls h3{margin:12px 0 0;color:#205b37;font-size:1.08rem}
+.event-draw-winners{padding-left:1.6em;font-size:.88rem}
+.event-draw-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.event-draw-actions button{padding:7px 11px;font-size:.8rem}
+@media(prefers-reduced-motion:no-preference){
+  .event-draw-running .event-draw-drum span{animation:event-draw-roll .28s ease-in-out infinite alternate}
+  .event-draw-running .event-draw-drum span:nth-child(2){animation-delay:-.13s}
+  .event-draw-running .event-draw-drum span:nth-child(3){animation-delay:-.21s}
+}
+@keyframes event-draw-roll{to{transform:translateY(-24px) rotate(80deg)}}
 `;
