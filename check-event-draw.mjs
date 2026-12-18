@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { client } from './dist/server/boards-client.js';
+import { css } from './dist/server/boards-style.js';
 
 const key='kokkiri:event-draw';
 
@@ -160,6 +161,9 @@ function checkDraw(){
   assert.ok(h.$('eventDrawDialog').open);
   assert.equal(h.focus(),h.$('eventDrawClose'));
   assert.equal(h.$('eventDrawFeedback').getAttribute('aria-live'),'polite');
+  assert.equal(h.$('eventDrawScene').children[0].getAttribute('src'),'/event-lottery-red-white.png');
+  assert.equal(h.$('eventDrawScene').getAttribute('aria-hidden'),'true');
+  assert.ok(h.$('eventDrawBall').hidden);
   h.click('eventDrawStart');
   assert.match(h.feedback(),/이름을 추가/);
   h.add(' , \n ');
@@ -176,8 +180,9 @@ function checkDraw(){
   h.click('eventDrawStart');h.click('eventDrawStart');
   assert.ok(h.$('eventDrawControls').disabled);
   h.advance(100);
-  assert.ok(h.$('eventDrawDialog').classList.contains('event-draw-running'));
-  assert.equal(h.$('eventDrawResult').textContent,'나','the names cycle during the draw');
+  assert.ok(h.$('eventDrawScene').classList.contains('event-draw-running'));
+  assert.match(css,/@media\s*\(prefers-reduced-motion\s*:\s*no-preference\)\s*\{\s*\.event-draw-scene\.event-draw-running\s*\{[^}]*animation\s*:\s*event-draw-wobble\b/);
+  assert.ok(h.$('eventDrawBall').hidden,'the winner ball only appears after a successful draw');
   assert.deepEqual(h.snapshot().winners,[]);
   assert.equal(h.randomCalls(),0,'the winner is chosen when animation completes');
   h.add('늦은 입력');
@@ -185,7 +190,10 @@ function checkDraw(){
   h.advance(700);
   assert.deepEqual(h.snapshot().winners,['나']);
   assert.equal(h.randomCalls(),2,'an out-of-range uint32 sample is rejected');
-  assert.equal(h.$('eventDrawResult').textContent,'당첨 · 나');
+  assert.ok(!h.$('eventDrawScene').classList.contains('event-draw-running'));
+  assert.ok(!h.$('eventDrawBall').hidden);
+  assert.ok(h.$('eventDrawBall').classList.contains('event-draw-ball-revealed'));
+  assert.equal(h.$('eventDrawResult').textContent,'나');
   assert.equal(h.feedback(),'당첨 · 나');
   assert.equal(h.$('eventDrawNames').children[1].children[1].textContent,'당첨');
 
@@ -193,13 +201,20 @@ function checkDraw(){
   assert.equal(h.focus(),h.$('homeEventDraw'));
   h.click('homeEventDraw');
   assert.equal(h.$('eventDrawWinners').textContent,'나');
+  assert.ok(!h.$('eventDrawBall').hidden);
+  assert.equal(h.$('eventDrawResult').textContent,'나');
+  assert.ok(!h.$('eventDrawBall').classList.contains('event-draw-ball-revealed'),'reopening restores the ball without replaying its animation');
   assert.equal(h.$('eventDrawNames').children.length,3);
   const removedWinner=h.$('eventDrawNames').children[1].children[2];
   removedWinner.onclick();h.add('나');
   assert.equal(h.$('eventDrawNames').children[2].children[1].textContent,'당첨','re-adding a deleted name does not clear a win');
-  h.click('eventDrawStart');h.advance(800);
+  h.click('eventDrawStart');h.advance(799);
+  assert.equal(h.$('eventDrawResult').textContent,'나','the previous winner stays visible while the new draw runs');
+  h.advance(1);
   assert.deepEqual(h.snapshot().winners,['나',payload]);
   assert.equal(h.$('eventDrawWinners').children[1].textContent,payload);
+  assert.equal(h.$('eventDrawResult').textContent,payload);
+  assert.equal(h.$('eventDrawResult').children.length,0);
   h.click('eventDrawStart');h.advance(800);
   assert.deepEqual(h.snapshot().winners,['나',payload,'가']);
   h.click('eventDrawStart');h.advance(800);
@@ -211,12 +226,14 @@ function checkDraw(){
   assert.equal(h.snapshot().winners.length,3);
   h.click('eventDrawReset');
   assert.deepEqual(h.snapshot(),{version:1,names:['가',payload,'나'],winners:[]});
+  assert.ok(h.$('eventDrawBall').hidden);
   h.click('eventDrawStart');h.advance(800);
   h.click('eventDrawClear');
   assert.equal(h.snapshot().names.length,3);
   assert.deepEqual(h.snapshot().winners,['가']);
   h.click('eventDrawClear');
   assert.deepEqual(h.snapshot(),{version:1,names:[],winners:[]});
+  assert.ok(h.$('eventDrawBall').hidden);
   assert.deepEqual(h.requests,[],'the public draw has no network calls');
 }
 
@@ -265,11 +282,12 @@ function checkStorageAndRandomFailures(){
     const h=browser({reduceMotion:true,samples:[0]});
     h.click('homeEventDraw');h.add('A');h.denyWrite();h.click('eventDrawStart');h.advance(149);
     assert.equal(h.randomCalls(),0);
-    assert.ok(!h.$('eventDrawDialog').classList.contains('event-draw-running'));
+    assert.ok(!h.$('eventDrawScene').classList.contains('event-draw-running'));
     h.advance(1);
     assert.match(h.feedback(),/저장하지 못했습니다/);
     assert.deepEqual(h.snapshot().winners,[]);
-    assert.equal(h.$('eventDrawResult').textContent,'당첨자 추첨');
+    assert.ok(h.$('eventDrawBall').hidden);
+    assert.equal(h.$('eventDrawResult').textContent,'');
   }
   {
     const h=browser({samples:Array(16).fill(0xffffffff)});
@@ -288,7 +306,11 @@ function checkStorageAndRandomFailures(){
     second.advance(150);first.advance(800);
     assert.deepEqual(first.snapshot().winners,['B']);
     assert.match(first.feedback(),/다른 탭에서/);
-    assert.equal(first.$('eventDrawResult').textContent,'당첨 · B');
+    assert.equal(first.$('eventDrawResult').textContent,'B');
+    assert.ok(!first.$('eventDrawBall').classList.contains('event-draw-ball-revealed'),'a concurrent tab update does not replay the reveal');
+    assert.ok(!second.$('eventDrawBall').hidden);
+    assert.ok(!second.$('eventDrawBall').classList.contains('event-draw-ball-revealed'),'reduced motion shows the final state directly');
+    assert.equal(second.feedback(),'당첨 · B');
   }
 }
 
@@ -351,7 +373,7 @@ export function runEventDrawChecks(){
   checkDrawLifecycle();
   checkStorageAndRandomFailures();
   checkLockedMutationsAndKeyboard();
-  console.log('PASS: home event draw persists safely, is keyboard-accessible, rejects stale timers and biased samples, and avoids repeat winners.');
+  console.log('PASS: home event draw persists the revealed ball, respects reduced motion, rejects stale timers and biased samples, and avoids repeat winners.');
 }
 
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)runEventDrawChecks();

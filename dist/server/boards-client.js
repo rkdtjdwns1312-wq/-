@@ -258,13 +258,14 @@ export function client(EDITOR,ADMIN,createScheduleTools,createLiveView,MEMBER=fa
     const key='kokkiri:event-draw',maxNames=300,maxLength=100,maxInput=30700,maxStoredLength=400000;
     const normalize=name=>name.trim().normalize('NFC');
     picker.innerHTML='<div class="dialog-head"><h2 id="eventDrawTitle">이벤트 추첨</h2><button type="button" id="eventDrawClose" aria-label="닫기" autofocus>×</button></div>'+
-      '<div class="event-draw-machine"><div class="event-draw-drum" aria-hidden="true"><span></span><span></span><span></span></div><div class="event-draw-result" aria-hidden="true" id="eventDrawResult">당첨자 추첨</div><p id="eventDrawCount" class="event-draw-count"></p><button type="button" id="eventDrawStart" class="primary" aria-describedby="eventDrawCount">추첨하기</button></div>'+
+      '<div class="event-draw-machine"><div class="event-draw-stage"><div class="event-draw-scene" id="eventDrawScene" aria-hidden="true"><img src="/event-lottery-red-white.png" alt="" width="1292" height="1217"><div class="event-draw-chamber"><span></span><span></span><span></span></div></div><div class="event-draw-ball" id="eventDrawBall" hidden><span class="event-draw-ball-label">당첨</span><strong id="eventDrawResult"></strong></div></div><p id="eventDrawCount" class="event-draw-count"></p><button type="button" id="eventDrawStart" class="primary" aria-describedby="eventDrawCount">추첨하기</button></div>'+
       '<p id="eventDrawFeedback" class="event-draw-feedback" role="status" aria-live="polite" aria-atomic="true"></p>'+
       '<fieldset id="eventDrawControls" class="event-draw-controls"><form id="eventDrawForm"><label for="eventDrawInput">참가자 이름</label><div class="event-draw-add"><textarea id="eventDrawInput" rows="2" maxlength="'+maxInput+'" placeholder="한 줄에 한 명 또는 쉼표로 구분"></textarea><button type="submit" id="eventDrawAdd">추가하기</button></div></form>'+
       '<ul id="eventDrawNames" class="event-draw-names" aria-label="참가자 명단"></ul><div id="eventDrawHistory" hidden><h3>당첨 기록</h3><ol id="eventDrawWinners" class="event-draw-winners"></ol></div>'+
       '<div class="event-draw-actions"><button type="button" id="eventDrawReset">추첨 초기화</button><button type="button" id="eventDrawClear" class="danger">명단 전체 삭제</button></div></fieldset>';
     const form=$('eventDrawForm'),input=$('eventDrawInput'),feedback=$('eventDrawFeedback'),controls=$('eventDrawControls');
-    const result=$('eventDrawResult'),start=$('eventDrawStart'),closeButton=$('eventDrawClose'),reset=$('eventDrawReset'),clear=$('eventDrawClear');
+    const scene=$('eventDrawScene'),ball=$('eventDrawBall'),result=$('eventDrawResult');
+    const start=$('eventDrawStart'),closeButton=$('eventDrawClose'),reset=$('eventDrawReset'),clear=$('eventDrawClear');
     const namesList=$('eventDrawNames'),history=$('eventDrawHistory'),winnersList=$('eventDrawWinners'),count=$('eventDrawCount');
     const isOpen=()=>picker.open&&picker.isConnected&&isCurrent()&&picker.querySelector('#eventDrawForm')===form;
     let state={names:[],winners:[]},saved,storageAvailable=false,invalidData=false,round=null,writing=false;
@@ -287,7 +288,7 @@ export function client(EDITOR,ADMIN,createScheduleTools,createLiveView,MEMBER=fa
         feedback.textContent='저장된 추첨 정보를 읽을 수 없습니다. 명단 전체 삭제로 새 추첨을 준비할 수 있어요.';
       }
     }
-    function save(change,focus,recheckDraw=false){
+    function save(change,onSuccess,recheckDraw=false){
       if(writing)return;
       writing=true;
       controls.disabled=true;start.setAttribute('aria-disabled','true');
@@ -322,7 +323,7 @@ export function client(EDITOR,ADMIN,createScheduleTools,createLiveView,MEMBER=fa
           feedback.textContent=notice;
         }catch{failed();}
         finally{finish();}
-        if(success)focus?.();
+        if(success)onSuccess?.();
       }
       const locks=window.navigator?.locks;
       if(typeof locks?.request==='function'){
@@ -359,7 +360,10 @@ export function client(EDITOR,ADMIN,createScheduleTools,createLiveView,MEMBER=fa
       const remaining=state.names.filter(name=>!won.has(name)).length;
       count.textContent=remaining?'남은 후보 '+remaining+'명 · 당첨 '+state.winners.length+'명':
         state.names.length?'남은 후보가 없습니다.':'추첨할 이름을 추가해주세요.';
-      result.textContent=state.winners.length?'당첨 · '+state.winners.at(-1):'당첨자 추첨';
+      const winner=state.winners.at(-1);
+      result.textContent=winner??'';
+      ball.hidden=winner===undefined;
+      scene.classList.remove('event-draw-running');
       input.disabled=$('eventDrawAdd').disabled=!storageAvailable||invalidData;
       start.setAttribute('aria-disabled',String(!storageAvailable||invalidData||!remaining));
       reset.disabled=!state.winners.length;
@@ -369,11 +373,11 @@ export function client(EDITOR,ADMIN,createScheduleTools,createLiveView,MEMBER=fa
       if(!round)return;
       clearTimeout(round.timer);round=null;
       window.removeEventListener('pagehide',close);
-      picker.classList.remove('event-draw-running');
       controls.disabled=false;
     }
     function close(){
       stopDraw();
+      scene.classList.remove('event-draw-running');
       window.removeEventListener('pagehide',close);
       if(isOpen())picker.close();
     }
@@ -417,18 +421,16 @@ export function client(EDITOR,ADMIN,createScheduleTools,createLiveView,MEMBER=fa
       const won=new Set(state.winners),candidates=state.names.filter(name=>!won.has(name));
       if(!candidates.length){feedback.textContent=count.textContent;return;}
       const reduceMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      const draw={frame:0,timer:null};round=draw;
+      const draw={timer:null};round=draw;
       controls.disabled=true;start.setAttribute('aria-disabled','true');
       feedback.textContent='추첨 중…';
-      if(!reduceMotion)picker.classList.add('event-draw-running');
-      function tick(){
+      ball.classList.remove('event-draw-ball-revealed');
+      if(!reduceMotion)scene.classList.add('event-draw-running');
+      window.addEventListener('pagehide',close);
+      draw.timer=setTimeout(()=>{
         if(round!==draw)return;
-        if(!isOpen()){stopDraw();return;}
-        if(!reduceMotion&&draw.frame<8){
-          result.textContent=candidates[draw.frame%candidates.length];draw.frame++;
-          draw.timer=setTimeout(tick,100);return;
-        }
         stopDraw();
+        if(!isOpen())return;
         save(()=>{
           const names=new Set(state.names),winners=new Set(state.winners);
           const eligible=candidates.filter(name=>names.has(name)&&!winners.has(name));
@@ -443,10 +445,8 @@ export function client(EDITOR,ADMIN,createScheduleTools,createLiveView,MEMBER=fa
             return null;
           }
           return {next:{...state,winners:[...state.winners,winner]},notice:'당첨 · '+winner};
-        },null,true);
-      }
-      window.addEventListener('pagehide',close);
-      draw.timer=setTimeout(tick,reduceMotion?150:0);
+        },reduceMotion?null:()=>ball.classList.add('event-draw-ball-revealed'),true);
+      },reduceMotion?150:800);
     };
     closeButton.onclick=close;
     picker.oncancel=event=>{event.preventDefault();close();};
@@ -455,6 +455,7 @@ export function client(EDITOR,ADMIN,createScheduleTools,createLiveView,MEMBER=fa
     catch{feedback.textContent='이 브라우저의 저장소를 사용할 수 없습니다.';}
     render();
     picker.showModal();
+    picker.scrollTop=0;
     closeButton.focus();
   }
   async function home(){

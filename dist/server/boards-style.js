@@ -83,15 +83,21 @@ export const css=`
 .home-event-button{position:absolute;top:clamp(5px,1.3vw,14px);right:clamp(5px,1.3vw,14px);min-height:36px;padding:4px 13px;border:1px solid #03ac50;border-radius:999px;background:#fff;color:#20643a;font-size:.86rem;line-height:1.2;box-shadow:0 2px 8px #164a2920}
 .home-event-button:hover{background:#eafff1;border-color:#03b958}
 .home-event-button:focus-visible,.event-draw-dialog :focus-visible{outline:3px solid #06733b;outline-offset:3px}
-.event-draw-dialog{width:min(490px,calc(100% - 24px));max-height:calc(100dvh - 24px);padding:clamp(14px,4vw,24px);overscroll-behavior:contain}
+.event-draw-dialog{width:min(490px,calc(100% - 24px));max-height:calc(100dvh - 24px);padding:clamp(14px,4vw,24px);overflow-y:auto;overscroll-behavior:contain}
 .event-draw-dialog::backdrop{background:rgb(19 53 34 / .48)}
 .event-draw-dialog .dialog-head button{padding:4px 12px;font-size:1.25rem;line-height:1.4}
 .event-draw-machine{margin-top:14px;padding:12px;border:1px solid #c4e9d2;border-radius:17px;background:linear-gradient(145deg,#f6fff9,#e1f7e9);text-align:center}
-.event-draw-drum{display:flex;align-items:flex-end;justify-content:center;gap:4px;width:100px;height:70px;margin:0 auto 8px;padding:0 6px 10px;border:3px solid #98d4ae;border-bottom:6px solid #2d8251;border-radius:54% 54% 30% 30%;background:radial-gradient(ellipse at top left,#fff,#caffdc80)}
-.event-draw-drum span{width:23px;height:23px;border-radius:50%;background:radial-gradient(circle at 32% 28%,#f4ffe6,#85cb56 50%,#4b932a);box-shadow:0 2px 2px #22613f30}
-.event-draw-drum span:nth-child(2){width:26px;height:26px;background:radial-gradient(circle at 32% 28%,#fffcdf,#ffdb70 50%,#d99726);transform:translateY(-10px)}
-.event-draw-drum span:nth-child(3){background:radial-gradient(circle at 32% 28%,#e6ffff,#82d8c7 50%,#2e9d87)}
-.event-draw-result{min-height:1.55em;color:#15582f;font-family:'Do Hyeon',sans-serif;font-size:1.45rem;line-height:1.3;overflow-wrap:anywhere}
+.event-draw-stage{width:min(100%,250px);margin-inline:auto;container-type:inline-size}
+.event-draw-scene{position:relative}
+.event-draw-scene img{display:block;width:100%;height:auto}
+.event-draw-chamber{position:absolute;inset:18% 22% 33% 31%;overflow:hidden;border-radius:50%;visibility:hidden}
+.event-draw-chamber span{position:absolute;inset:0}
+.event-draw-chamber span::before{content:'';position:absolute;top:5%;left:38%;width:24%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 31% 25%,#fff 0%,#fef0d8 8%,#f85056 39%,#c4142b 77%);box-shadow:0 2px 3px #402f3344}
+.event-draw-chamber span:nth-child(2)::before{background:radial-gradient(circle at 31% 25%,#fff 0%,#ffffd9 8%,#ffd450 39%,#c78912 77%)}
+.event-draw-chamber span:nth-child(3)::before{background:radial-gradient(circle at 31% 25%,#fff 0%,#eeffe6 8%,#a3db6e 39%,#527f39 77%)}
+.event-draw-ball{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;width:min(100%,148px);aspect-ratio:1;margin:-12px auto 10px;padding:25px 19px;border:2px solid #e3a333;border-radius:50%;background:radial-gradient(ellipse at 29% 19%,#fffef4 2%,#fff9db 17%,#ffe58a 56%,#f6bd4b 84%);box-shadow:inset 0 -5px 8px #a6591621,0 5px 12px #6946132e;color:#633211;line-height:1.2}
+.event-draw-ball-label{font-size:.85rem;font-weight:700}
+.event-draw-ball strong{max-width:100%;font-size:1.24rem;overflow-wrap:anywhere}
 .event-draw-count{margin:4px 0 10px;color:#406852;font-size:.86rem}
 .event-draw-machine .primary{background:#067a3b!important;border-color:#067a3b}
 .event-draw-machine [aria-disabled=true]{opacity:.56;cursor:default}
@@ -101,7 +107,7 @@ export const css=`
 .event-draw-add{display:flex;align-items:flex-start;gap:8px}
 .event-draw-add textarea{min-width:0;min-height:62px;padding:8px;font-size:.9rem}
 .event-draw-add button{flex:none}
-.event-draw-names,.event-draw-winners{max-height:150px;overflow:auto;margin:10px 0;padding:0;overscroll-behavior:contain}
+.event-draw-names,.event-draw-winners{margin:10px 0;padding:0}
 .event-draw-names:empty{display:none}
 .event-draw-names li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px;padding:5px 2px;border-bottom:1px solid #e0ebe4}
 .event-draw-name,.event-draw-winners li{overflow-wrap:anywhere}
@@ -112,9 +118,23 @@ export const css=`
 .event-draw-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
 .event-draw-actions button{padding:7px 11px;font-size:.8rem}
 @media(prefers-reduced-motion:no-preference){
-  .event-draw-running .event-draw-drum span{animation:event-draw-roll .28s ease-in-out infinite alternate}
-  .event-draw-running .event-draw-drum span:nth-child(2){animation-delay:-.13s}
-  .event-draw-running .event-draw-drum span:nth-child(3){animation-delay:-.21s}
+  .event-draw-scene.event-draw-running{transform-origin:50% 82%;animation:event-draw-wobble .64s ease-in-out infinite}
+  .event-draw-running .event-draw-chamber{visibility:visible}
+  .event-draw-running .event-draw-chamber span{animation:event-draw-roll .64s linear infinite}
+  .event-draw-running .event-draw-chamber span:nth-child(2){animation-delay:-.21s}
+  .event-draw-running .event-draw-chamber span:nth-child(3){animation-delay:-.42s}
+  .event-draw-ball-revealed{animation:event-draw-reveal .65s cubic-bezier(.2,.65,.35,1) both}
 }
-@keyframes event-draw-roll{to{transform:translateY(-24px) rotate(80deg)}}
+@keyframes event-draw-wobble{
+  0%,100%{transform:rotate(0)}
+  25%{transform:rotate(-1.8deg)}
+  75%{transform:rotate(1.8deg)}
+}
+@keyframes event-draw-roll{to{transform:rotate(1turn)}}
+@keyframes event-draw-reveal{
+  0%{transform:translate(28cqw,calc(12px - 14cqw - 50%)) scale(.19)}
+  32%{transform:translate(29cqw,calc(12px - 8cqw - 38%)) scale(.42)}
+  78%{transform:translateY(3px) scale(1.04)}
+  100%{transform:none}
+}
 `;
