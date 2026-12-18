@@ -949,7 +949,7 @@ export function client(EDITOR,ADMIN,createScheduleTools,createLiveView,MEMBER=fa
   function excellentMemberBadge(name,names){return names.has(String(name||'').normalize('NFC').trim())?'<span class="excellent-member-badge" title="유효기한 내 선납 또는 찬조 회원" aria-label="우수회원">우수회원</span>':'';}
   async function seeds(token){
     if(typeof activeMemberContent!=='undefined')activeMemberContent=true;
-    let type='member',editing=false,excellentNames=new Set(),excellentUnavailable=false;const checked=new Set();
+    let type='member',editing=false,excellentNames=new Set(),excellentUnavailable=false,attendanceYear='';const checked=new Set();
     async function load(){
       await getPeople(true);
       const [rd,lists]=await Promise.all([api('/api/rankings'),Promise.all([api('/api/ledger-lists/prepaid'),api('/api/ledger-lists/sponsors')]).catch(e=>{if(e.memberOnly)throw e;return null;})]);
@@ -969,7 +969,46 @@ export function client(EDITOR,ADMIN,createScheduleTools,createLiveView,MEMBER=fa
     const ud=(rankingData.updatedDate||'2026-09-10').split('-'),updatedText=(+ud[0])+'년 '+(+ud[1])+'월 '+(+ud[2])+'일';
     function movement(row){if(Number(row.rank_protected)===1)return '<span class="rank-protected">보호적용</span>';const d=Number(row.rank_movement)||0;if(!d)return '<span class="muted">-</span>';return d>0?'<span class="rank-movement">▲ '+d+'</span>':'<span class="rank-down">▼ '+(-d)+'</span>';}
     function pointsMove(row){if(row.previous_points==null||row.previous_points===row.points)return '';const d=row.points-row.previous_points;return d>0?'<span class="pts-delta rank-movement">▲'+d+'</span>':'<span class="pts-delta rank-down">▼'+(-d)+'</span>';}
-    function attendanceButton(row){const count=Number(row.cumulative_attendance)||0;return '<button type="button" class="attendance-history-open" data-member-id="'+esc(row.member_id)+'" aria-label="'+esc(row.name)+' 누적출석 날짜 보기">'+count+'회</button>';}
+    const attendanceDates=row=>Array.isArray(row.attendance_dates)?row.attendance_dates:[];
+    function attendanceDays(row){
+      const dates=attendanceDates(row);
+      return attendanceYear?dates.filter(day=>String(day).startsWith(attendanceYear+'-')):dates;
+    }
+    function attendanceCount(row,days=attendanceDays(row)){
+      return attendanceYear?days.length:Number(row.cumulative_attendance)||days.length;
+    }
+    function attendanceLabel(row,count){
+      return row.name+' '+(attendanceYear?attendanceYear+'년 ':'')+'누적출석 '+count+'회 날짜 보기';
+    }
+    function attendanceButton(row){
+      const count=attendanceCount(row);
+      return '<button type="button" class="attendance-history-open" data-member-id="'+esc(row.member_id)+'" aria-label="'+esc(attendanceLabel(row,count))+'">'+count+'회</button>';
+    }
+    function attendanceYearPicker(id){
+      const years=new Set(['2026','2027','2028',attendanceYear]);
+      const todayYear=/^(\d{4})-/.exec(rankingData.today)?.[1];
+      if(todayYear)years.add(todayYear);
+      for(const row of ranking){
+        for(const date of attendanceDates(row)){
+          const year=/^(\d{4})-/.exec(date)?.[1];
+          if(year)years.add(year);
+        }
+      }
+      years.add('');
+      const options=[...years].sort().map(year=>'<option value="'+year+'"'+(year===attendanceYear?' selected':'')+'>'+(year?year+'년':'전체')+'</option>').join('');
+      return '<span class="attendance-year-picker"><select id="'+id+'" aria-label="누적출석 연도">'+options+'</select></span>';
+    }
+    function setAttendanceYear(year){
+      attendanceYear=year;
+      const picker=$('seedAttendanceYear');
+      if(picker)picker.value=year;
+      const rowsById=new Map(ranking.map(row=>[row.member_id,row]));
+      for(const button of $('seedList').querySelectorAll('.attendance-history-open')){
+        const row=rowsById.get(button.dataset.memberId),count=attendanceCount(row);
+        button.textContent=count+'회';
+        button.setAttribute('aria-label',attendanceLabel(row,count));
+      }
+    }
     function attendanceKind(day){
       const match=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(day));
       if(!match)return 'flash';
@@ -977,20 +1016,32 @@ export function client(EDITOR,ADMIN,createScheduleTools,createLiveView,MEMBER=fa
       return weekday===3||weekday===6?'regular':'flash';
     }
     function showAttendanceHistory(row){
-      const days=Array.isArray(row.attendance_dates)?[...row.attendance_dates].sort().reverse():[];
       const kindByDate=new Map((Array.isArray(row.attendance_entries)?row.attendance_entries:[]).map(entry=>[entry.date,entry.kind]));
       const kind=day=>kindByDate.get(day)||attendanceKind(day);
-      const groups={regular:days.filter(day=>kind(day)==='regular'),flash:days.filter(day=>kind(day)==='flash')};
-      const count=Number(row.cumulative_attendance)||days.length;
       const dateText=day=>{const parts=String(day).split('-').map(Number);return parts.length===3&&parts.every(Number.isFinite)?parts[0]+'년 '+parts[1]+'월 '+parts[2]+'일':day;};
-      dialog.innerHTML='<div class="dialog-head"><h2>'+esc(row.name)+' · 누적출석</h2><button type="button" id="closeAttendanceHistory" aria-label="닫기">×</button></div><p class="attendance-summary">대진 편성 또는 운영진 확인 날짜 기준 · 총 <strong>'+count+'회</strong></p><div class="attendance-kind-tabs" role="group" aria-label="출석 종류"><button type="button" class="attendance-kind-tab" data-attendance-kind="regular" aria-pressed="true">정모 '+groups.regular.length+'회</button><button type="button" class="attendance-kind-tab" data-attendance-kind="flash" aria-pressed="false">벙개 '+groups.flash.length+'회</button></div><div id="attendanceDateList"></div>';
-      const renderAttendanceKind=kind=>{
-        const selected=groups[kind],label=kind==='regular'?'정모':'벙개';
-        dialog.querySelectorAll('[data-attendance-kind]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.attendanceKind===kind)));
+      const kindLabels={regular:'정모',flash:'벙개'};
+      dialog.innerHTML='<div class="dialog-head"><h2 id="pickerTitle">'+esc(row.name)+' · 누적출석</h2><button type="button" id="closeAttendanceHistory" aria-label="닫기">×</button></div><div class="attendance-history-scope">'+attendanceYearPicker('historyAttendanceYear')+'<p class="attendance-summary">대진 편성 또는 운영진 확인 날짜 기준 · 총 <strong id="attendanceHistoryTotal"></strong></p></div><div class="attendance-kind-tabs" role="group" aria-label="출석 종류"><button type="button" class="attendance-kind-tab" data-attendance-kind="regular" aria-pressed="true"></button><button type="button" class="attendance-kind-tab" data-attendance-kind="flash" aria-pressed="false"></button></div><div id="attendanceDateList"></div>';
+      const tabs=dialog.querySelectorAll('[data-attendance-kind]');
+      let activeKind='regular',groups;
+      function renderAttendanceKind(){
+        const selected=groups[activeKind],label=kindLabels[activeKind];
+        tabs.forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.attendanceKind===activeKind)));
         $('attendanceDateList').innerHTML=selected.length?'<ol class="attendance-date-list">'+selected.map(day=>'<li><time datetime="'+esc(day)+'">'+esc(dateText(day))+'</time></li>').join('')+'</ol>':'<p class="attendance-empty">확인된 '+label+' 참석 날짜가 없습니다.</p>';
-      };
-      dialog.querySelectorAll('[data-attendance-kind]').forEach(button=>button.onclick=()=>renderAttendanceKind(button.dataset.attendanceKind));
-      renderAttendanceKind('regular');
+      }
+      function renderAttendanceHistory(){
+        const days=[...attendanceDays(row)].sort().reverse();
+        groups={regular:days.filter(day=>kind(day)==='regular'),flash:days.filter(day=>kind(day)==='flash')};
+        $('attendanceHistoryTotal').textContent=attendanceCount(row,days)+'회';
+        tabs.forEach(button=>{
+          const type=button.dataset.attendanceKind;
+          button.textContent=kindLabels[type]+' '+groups[type].length+'회';
+        });
+        renderAttendanceKind();
+      }
+      tabs.forEach(button=>button.onclick=()=>{activeKind=button.dataset.attendanceKind;renderAttendanceKind();});
+      const picker=$('historyAttendanceYear');
+      picker.onchange=()=>{setAttendanceYear(picker.value);renderAttendanceHistory();};
+      renderAttendanceHistory();
       $('closeAttendanceHistory').onclick=()=>dialog.close();dialog.showModal();
     }
     function manageButtons(type,id,version){if(!editing)return '';return '<span class="seed-actions"><button type="button" class="person-manage" data-person-action="edit" data-person-type="'+esc(type)+'" data-person-id="'+esc(id)+'" data-person-version="'+esc(version??1)+'">수정</button><button type="button" class="person-manage" data-person-action="history" data-person-type="'+esc(type)+'" data-person-id="'+esc(id)+'">이력</button></span>';}
@@ -1006,7 +1057,9 @@ export function client(EDITOR,ADMIN,createScheduleTools,createLiveView,MEMBER=fa
         const list=ranking.filter(row=>row.name.includes(term));$('seedCount').textContent='회원 '+list.length+'명';
         const opBtn=row=>ADMIN?'<button type="button" class="op-toggle'+(row.is_operator?' on':'')+'" data-mid="'+esc(row.member_id)+'" data-on="'+(row.is_operator?1:0)+'">'+(row.is_operator?'운영진 해제':'운영진 임명')+'</button>':'';
         const rows=list.map(row=>'<tr>'+cb(row.member_id)+'<td>'+row.rank+'</td><td>'+movement(row)+'</td><td><button type="button" class="score-history-open" data-score-history-type="member" data-score-history-id="'+esc(row.member_id)+'" aria-label="'+esc(row.name)+' 점수 변화 보기">'+nameHTML(row.name)+'</button>'+crown(row.name)+excellentMemberBadge(row.name,excellentNames)+ghostMemberBadge(row)+opBtn(row)+manageButtons('member',row.member_id,row.edit_version)+'</td><td><span class="seed-badge">'+seedHTML(row.seed)+'</span></td><td><span class="pts-cell">'+row.points+'</span>'+pointsMove(row)+'</td><td>'+row.attendance+'</td><td>'+row.wins+'</td><td>'+row.losses+'</td><td>'+attendanceButton(row)+'</td></tr>').join('');
-        $('seedList').innerHTML=rows?'<div class="panel ranking-table-wrap"><table class="ranking-table"><thead><tr>'+cbHead+'<th>순위</th><th>변동</th><th>회원</th><th>시드</th><th>점수</th><th>출석</th><th>승</th><th>패</th><th>누적출석</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<p>검색 결과가 없습니다.</p>';
+        $('seedList').innerHTML=rows?'<div class="panel ranking-table-wrap"><table class="ranking-table"><thead><tr>'+cbHead+'<th>순위</th><th>변동</th><th>회원</th><th>시드</th><th>점수</th><th>출석</th><th>승</th><th>패</th><th scope="col"><span class="attendance-column-heading">누적출석 '+attendanceYearPicker('seedAttendanceYear')+'</span></th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<p>검색 결과가 없습니다.</p>';
+        const picker=$('seedAttendanceYear');
+        if(picker)picker.onchange=()=>setAttendanceYear(picker.value);
       }else{
         const ranked=people.filter(p=>p.type==='guest'&&!p.adhoc).map((p,i)=>({...p,i})).sort((a,b)=>{const ap=Number(a.points)||0,bp=Number(b.points)||0;if(bp!==ap)return bp-ap;if(ap===20){const ag= a.floor_protected_at?1:0,bg=b.floor_protected_at?1:0;if(ag!==bg)return ag-bg;if(ag)return String(a.floor_protected_at).localeCompare(String(b.floor_protected_at));}return a.i-b.i;}).map((p,idx)=>({...p,rank:idx+1}));
         const list=ranked.filter(p=>p.name.includes(term));$('seedCount').textContent='게스트 '+list.length+'명';
