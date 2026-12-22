@@ -117,9 +117,11 @@ export function client(EDITOR,ADMIN,createScheduleTools,createLiveView,MEMBER=fa
       return '<span class="seed-badge" role="img" aria-label="시드 등급 '+value+'">'+value+'</span>';
     }
     const [x,y,material]=badges[grade];
+    const gemShapes={'A+':'diamond',A:'ruby','B+':'emerald',B:'sapphire','C+':'topaz'};
+    const shape=gemShapes[grade];
     // Position a 312px crop on the 1448×1086 sheet around the center of each badge.
     const positionX=(x-156)/(1448-312)*100,positionY=(y-156)/(1086-312)*100;
-    return '<span class="seed-badge seed-badge-art" role="img" aria-label="시드 등급 '+grade+'" title="'+grade+' · '+material+'" style="--seed-x:'+positionX.toFixed(3)+'%;--seed-y:'+positionY.toFixed(3)+'%">'+grade+'</span>';
+    return '<span class="seed-badge seed-badge-art'+(shape?' seed-badge-gem gem-'+shape:'')+'" role="img" aria-label="시드 등급 '+grade+'" title="'+grade+' · '+material+'" style="--seed-x:'+positionX.toFixed(3)+'%;--seed-y:'+positionY.toFixed(3)+'%">'+grade+'</span>';
   }
   const date=s=>new Date(s).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'long',day:'numeric',hour:'2-digit',minute:'2-digit'});
   const stamp=()=>date(new Date());

@@ -155,4 +155,12 @@ export const css=`
 @media(max-width:650px){.team-wrap.has-win-pick{padding-top:27px}.team-wrap.has-win-pick>.win-pick{width:34px;height:34px;font-size:.82rem}}
 .round .seed-badge{min-width:26px;height:26px;font-size:.62rem}
 .round .seed-badge-art{width:26px}
+/* Keep the jewel artwork and letters; only shape the five gemstone silhouettes. */
+.seed-badge-gem::before{content:"";position:absolute;inset:0;background:var(--gem-edge);clip-path:var(--gem-outline)}
+.seed-badge-gem::after{inset:1px;border-radius:0;background-color:var(--gem-base);clip-path:var(--gem-outline)}
+.gem-diamond{--gem-edge:#9bb9d0;--gem-base:#d9edfb;--gem-outline:polygon(50% 0%,69.1% 3.8%,85.4% 14.6%,96.2% 30.9%,100% 50%,96.2% 69.1%,85.4% 85.4%,69.1% 96.2%,50% 100%,30.9% 96.2%,14.6% 85.4%,3.8% 69.1%,0% 50%,3.8% 30.9%,14.6% 14.6%,30.9% 3.8%)}
+.gem-ruby{--gem-edge:#8d1732;--gem-base:#c21e43;--gem-outline:polygon(35% 0%,65% 0%,78% 3%,88% 10%,94% 22%,94% 78%,88% 90%,78% 97%,65% 100%,35% 100%,22% 97%,12% 90%,6% 78%,6% 22%,12% 10%,22% 3%)}
+.gem-emerald{--gem-edge:#087b50;--gem-base:#10a660;--gem-outline:polygon(30% 0%,70% 0%,92% 18%,92% 82%,70% 100%,30% 100%,8% 82%,8% 18%)}
+.gem-sapphire{--gem-edge:#214890;--gem-base:#2865c5;--gem-outline:polygon(50% 0%,58% 10%,69% 23%,80% 39%,90% 58%,94% 72%,91% 84%,83% 93%,69% 98%,50% 100%,31% 98%,17% 93%,9% 84%,6% 72%,10% 58%,20% 39%,31% 23%,42% 10%)}
+.gem-topaz{--gem-edge:#b46808;--gem-base:#ecaa28;--gem-outline:polygon(50% 2%,60% 7%,70% 17%,80% 31%,89% 49%,95% 68%,94% 80%,87% 90%,73% 97%,50% 100%,27% 97%,13% 90%,6% 80%,5% 68%,11% 49%,20% 31%,30% 17%,40% 7%)}
 `;
