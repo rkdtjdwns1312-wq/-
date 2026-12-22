@@ -592,8 +592,8 @@ export function client(EDITOR,ADMIN,createScheduleTools,createLiveView,MEMBER=fa
         const key=ri+'-'+mi,result=results[key],voidM=isVoid(m),state=scheduleTools.matchState(d,ri,mi);
         const incomplete=editing&&m.manualEntry&&!m.every(Boolean);
         const showWin=!incomplete&&scored&&!voidM&&(showResults||result),locked=Boolean(d.settledAt)&&!editing;
-        const twrap=(a,b,side)=>'<div class="team-wrap wrap-'+side+((!voidM&&result===side)?' win':'')+'">'+team(m,mi,ri,a,b)+'</div>';
-        const mid=(scored&&!voidM)?'<div class="vs-cluster">'+(showWin?winBtn(key,'a',result,locked):'')+'<b class="vs">VS</b>'+(showWin?winBtn(key,'b',result,locked):'')+'</div>':'<b class="vs">VS</b>';
+        const twrap=(a,b,side)=>'<div class="team-wrap wrap-'+side+((!voidM&&result===side)?' win':'')+(showWin?' has-win-pick':'')+'">'+(showWin?winBtn(key,side,result,locked):'')+team(m,mi,ri,a,b)+'</div>';
+        const mid='<b class="vs">VS</b>';
         const gap=scored&&!incomplete?scheduleTools.scoreGap(m,d,roster):null;
         const gapWarning=!scored||incomplete?'':gap===null?'<div class="seed-gap-unavailable" role="note">시드 점수를 확인할 수 없어 점수 차이를 계산하지 못했습니다.</div>':gap>=30?'<div class="seed-gap-warning" role="note"><span aria-hidden="true">⚠️</span><span>상당한 시드 점수 차이가 존재하는 대진 입니다.</span></div>':'';
         const partnerWarning=scored&&!incomplete&&[m.slice(0,2),m.slice(2,4)].some(pair=>repeatedPartnerPairs.has(JSON.stringify([...pair].sort())))?'<div class="partner-duplicate-warning" role="note"><span aria-hidden="true">⚠️</span><span>파트너가 중복된 대진입니다.</span></div>':'';
@@ -601,7 +601,7 @@ export function client(EDITOR,ADMIN,createScheduleTools,createLiveView,MEMBER=fa
         if(voidM)note='<div class="match-result"><span class="random-note void-note">불참자가 있어 무효 경기예요. 점수에 반영되지 않아요.</span></div>';
         else if(!scored)note='<div class="match-result"><span class="random-note">랜덤 경기예요. 승패는 점수에 반영되지 않아요.</span></div>';
         else if(showWin&&!result&&!locked)note='<div class="match-hint">이긴 팀의 <b>승</b>을 눌러주세요</div>';
-        return '<div class="match '+(editing?'edit-match':'state-'+state)+((!voidM&&result)?' has-result result-'+result:'')+((scored&&!voidM)?'':' random-match')+(voidM?' void-match':'')+'">'+(editing?'':matchStateControl(d,r,ri,mi,key,state))+'<div class="court">'+(mi+1)+'번 대진'+(editing?'<button type="button" class="del-court" data-del-court="'+ri+'-'+mi+'" aria-label="'+(mi+1)+'번 대진 삭제" title="이 대진 삭제">✕</button>':'')+'</div><div class="teams">'+twrap(0,1,'a')+mid+twrap(2,3,'b')+'</div>'+gapWarning+partnerWarning+note+'</div>';
+        return '<div class="match '+(editing?'edit-match':'state-'+state)+((!voidM&&result)?' has-result result-'+result:'')+((scored&&!voidM)?'':' random-match')+(voidM?' void-match':'')+'">'+(editing?'':matchStateControl(d,r,ri,mi,key,state))+'<div class="court">'+(mi+1)+'번 대진'+(editing?'<button type="button" class="del-court" data-del-court="'+ri+'-'+mi+'" aria-label="'+(mi+1)+'번 대진 삭제" title="이 대진 삭제">✕</button>':'')+'</div><div class="teams'+(showWin?' has-win-pick':'')+'">'+twrap(0,1,'a')+mid+twrap(2,3,'b')+'</div>'+gapWarning+partnerWarning+note+'</div>';
       }).join('')+'</div>'+(editing?'<div class="round-edit-actions"><button type="button" class="add-court" data-add-court="'+ri+'">＋ 코트 추가</button><button type="button" class="pick-rest" data-pick-rest="'+ri+'">휴식자 지정</button></div>':'')+'<div class="rest" id="rest-'+ri+'">휴식: '+esc((r.rest||[]).filter(n=>!absentSet.includes(n)).join(', ')||'없음')+'</div>'+(waiting.length?'<div class="late-wait">늦참 대기: '+esc(waiting.join(', '))+'</div>':'')+(Array.isArray(r.early)&&r.early.length?'<div class="early-departed">조퇴: '+esc(r.early.join(', '))+'</div>':'')+'</section>';
     }).join('');
   }
