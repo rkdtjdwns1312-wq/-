@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync, readdirSync } from 'node:fs';
 import worker from './test-member-worker.mjs';
+import {seedForRank} from './dist/server/rankings.js';
 
 const migrationDir=new URL('./drizzle/',import.meta.url);
 const migrations=readdirSync(migrationDir).filter(n=>n.endsWith('.sql')).sort();
@@ -83,7 +84,7 @@ export async function runRankingProtectionChecks(){
     assert.equal(byName(after,random.name).rank_movement,0,'랜덤만 참여하여 출석만 반영되면 화살표 없음');
     assert.equal(byName(after,absent.name).rank_movement,0,'불참·무효 경기 제외');
     for(const name of [floor.name,equal.name]){
-      const row=byName(after,name);assert.equal(row.points,20);assert.equal(row.seed,'E');assert.equal(row.rank_protected,1);assert.equal(row.rank_movement,0);
+      const row=byName(after,name);assert.equal(row.points,20);assert.equal(row.seed,seedForRank(row.rank));assert.equal(row.rank_protected,1);assert.equal(row.rank_movement,0);
       assert.ok(row.rank>byName(after,peer.name).rank,'보호 대상은 기존 20점 그룹 아래');
     }
     assert.equal(protectedRow.losses,2,'점수 보호와 별개로 실제 패 기록 유지');

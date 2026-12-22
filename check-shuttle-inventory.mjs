@@ -35,8 +35,11 @@ export async function runShuttleInventoryChecks(options){
     assert.equal((await call(write(0,[entry('2026-11-03',1)]))).status,409,'stale version cannot overwrite');
     current=await success(await call(write(current.version,[entry('2026-11-01',20),entry('2026-11-02',-4),entry('2026-11-02',2)])));
     assert.equal(current.entries.reduce((sum,row)=>sum+row.change,0),18);
+    current=await success(await call(write(current.version,[entry('2026-11-01',-5),entry('2026-11-02',2)])));
+    assert.equal(current.entries.reduce((sum,row)=>sum+row.change,0),-3,'negative running stock is saved');
+    assert.deepEqual(await success(await call()),current,'negative stock reads back unchanged');
     const duplicate=crypto.randomUUID(),beforeInvalid=state(db);
-    const invalid=[null,[],{},write(current.version,[entry('2026-11-01',0)]),write(current.version,[entry('2026-11-01',-1)]),write(current.version,[entry('2026-02-29',1)]),write(current.version,[entry('2026-11-01',1000001)]),write(current.version,[entry('2026-11-01',1,crypto.randomUUID(),'x'.repeat(5001))]),write(current.version,[entry('2026-11-01',1,crypto.randomUUID(),'잘못된\u0000메모')]),write(current.version,[entry('2026-11-01',1,duplicate),entry('2026-11-02',1,duplicate.toUpperCase())]),write(current.version,Array.from({length:1001},()=>entry('2026-11-01',1))),{...write(current.version),extra:true}];
+    const invalid=[null,[],{},write(current.version,[entry('2026-11-01',0)]),write(current.version,[entry('2026-11-01',-1000001)]),write(current.version,[entry('2026-02-29',1)]),write(current.version,[entry('2026-11-01',1000001)]),write(current.version,[entry('2026-11-01',1,crypto.randomUUID(),'x'.repeat(5001))]),write(current.version,[entry('2026-11-01',1,crypto.randomUUID(),'잘못된\u0000메모')]),write(current.version,[entry('2026-11-01',1,duplicate),entry('2026-11-02',1,duplicate.toUpperCase())]),write(current.version,Array.from({length:1001},()=>entry('2026-11-01',1))),{...write(current.version),extra:true}];
     for(const body of invalid)assert.equal((await call(body)).status,400,'invalid inventory contract rejected');
     assert.equal(state(db),beforeInvalid);assert.equal((await call('{bad')).status,400);
     assert.equal((await call(write(current.version),{})).status,403,'members cannot write inventory');

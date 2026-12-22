@@ -35,15 +35,16 @@ function seedsHarness({lists=[[],[]],rankings=[ranking()],guests=[],failLists=fa
 }}={}){
   const app=appHarness(),calls=[];let people=guests;
   const api=(path,options)=>{calls.push({path,method:options?.method||'GET'});return request(path,options);};
-  const build=new Function('app','api','loadPeople','esc','nameHTML','crown','seedHTML','crumb','syncOperators','message','alert','confirm','OPERATORS','EDITOR','ADMIN',`
+  const build=new Function('app','api','loadPeople','esc','nameHTML','crown','crumb','syncOperators','message','alert','confirm','OPERATORS','EDITOR','ADMIN',`
     let routeToken=1,people=[];
     const $=id=>app.querySelector('#'+id);
     async function getPeople(){people=await loadPeople();}
     ${actual('excellentMemberNames')}
     ${actual('excellentMemberBadge')}
+    ${actual('seedBadgeHTML')}
     ${actual('seeds')}
     return {seeds,navigate(){routeToken++;},routeToken(){return routeToken;}};
-  `)(app,api,async()=>people,esc,value=>esc(value),name=>new Set(['가나다']).has(name)?'<span class="crown" title="운영진">👑</span>':'',value=>esc(value||'미정'),()=>'',()=>{},()=>{},()=>{},()=>true,new Set(['가나다']),'',false);
+  `)(app,api,async()=>people,esc,value=>esc(value),name=>new Set(['가나다']).has(name)?'<span class="crown" title="운영진">👑</span>':'',()=>'',()=>{},()=>{},()=>{},()=>true,new Set(['가나다']),'',false);
   return {app,calls,view:build,setPeople(value){people=value;}};
 }
 
@@ -69,11 +70,15 @@ export async function runExcellentMemberChecks(){
     }});
     await h.view.seeds(h.view.routeToken());
     assert.match(h.app.querySelector('#seedList').innerHTML,/class="crown"[^>]*>👑<\/span><span class="excellent-member-badge"/,'operator crown and excellent-member badge render together');
+    assert.match(h.app.querySelector('#seedList').innerHTML,/seed-badge-art[^>]+aria-label="시드 등급 A"/);
+    assert.match(h.app.querySelector('#seedList').innerHTML,/<span class="pts-cell">100<\/span>/);
     assert.equal((h.app.querySelector('#seedList').innerHTML.match(/excellent-member-badge/g)||[]).length,1,'the member row receives one badge');
     assert.ok(calls.includes('/api/ledger-lists/prepaid')&&calls.includes('/api/ledger-lists/sponsors'));
     assert.ok(h.calls.every(call=>call.method==='GET'),'badge loading and display never mutate scores or send writes');
     assert.equal(JSON.stringify(member),snapshot,'ranking score fields are not changed');
     await h.app.querySelector('#seedGuests').onclick();
+    assert.match(h.app.querySelector('#seedList').innerHTML,/seed-badge-art[^>]+aria-label="시드 등급 B"/);
+    assert.match(h.app.querySelector('#seedList').innerHTML,/예상 순위를 기준으로 합니다/);
     assert.match(h.app.querySelector('#seedList').innerHTML,/찬조게스트[\s\S]*?<span class="excellent-member-badge"/,'guest rows also receive the badge');
   }
   {

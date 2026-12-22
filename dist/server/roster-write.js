@@ -21,7 +21,7 @@ export async function commitRoster(db,revision,statements,memberChanges=null){
     const merged=new Map(rows.map(row=>[row.member_id,row]));
     for(const change of memberChanges)merged.set(change.member_id,{...merged.get(change.member_id),...change});
     const ordered=orderRankingRows([...merged.values()].filter(row=>!row.hidden)).map(row=>({...row,previous_rank:row.previous_rank==null||row.previous_rank===999999?row.rank:row.previous_rank}));
-    statements.push(updateRows(db,'ranking_members','member_id',ordered,['rank','previous_rank']));
+    statements.push(updateRows(db,'ranking_members','member_id',ordered,['rank','previous_rank','seed']));
   }
   const claim=db.prepare('UPDATE roster_write_revision SET revision=CASE WHEN revision=? THEN revision+1 ELSE NULL END WHERE id=1').bind(revision);
   try{return await db.batch([claim,...statements]);}

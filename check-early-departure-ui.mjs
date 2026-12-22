@@ -18,8 +18,9 @@ const people=['가','나','다','라','마'].map((name,i)=>({id:'p'+i,name,type:
 const existing={id:'p',kind:'schedule',version:1,title:'원래 제목',scheduleDate:'2026-11-01',names:people.map(p=>p.name),participantIds:people.map(p=>p.id),courts:1,rounds:4,schedule:Array.from({length:4},(_,i)=>({round:i+1,method:'random',g:[],rest:[]})),lateRounds:{},earlyFromRounds:{가:3,나:4},results:{}};
 let made;
 const tools=createScheduleTools();
-function compile(h){return new Function('EDITOR','dialog','$','getPeople','message','esc','nameHTML','seedHTML','OPERATORS','crypto','confirm','alert','window','editSchedule','scheduleTools','createScheduleInfo',`let routeToken=1,dirty=false,rosterPickerOwner=0;${actual('openPicker')} return openPicker;`)('operator',h.dialog,h.$,async()=>people,()=>{},esc,esc,esc,new Set(),webcrypto,()=>true,()=>{}, {scrollTo(){}},d=>{made=d;},tools,()=>({read:()=>({title:'제목',scheduleDate:'2026-11-01'})}));}
+function compile(h){return new Function('EDITOR','dialog','$','getPeople','message','esc','nameHTML','OPERATORS','crypto','confirm','alert','window','editSchedule','scheduleTools','createScheduleInfo',`let routeToken=1,dirty=false,rosterPickerOwner=0;${actual('seedBadgeHTML')}${actual('openPicker')} return openPicker;`)('operator',h.dialog,h.$,async()=>people,()=>{},esc,esc,new Set(),webcrypto,()=>true,()=>{}, {scrollTo(){}},d=>{made=d;},tools,()=>({read:()=>({title:'제목',scheduleDate:'2026-11-01'})}));}
 let h=harness(),open=compile(h);await open(existing);
+assert.match(h.$('choices').innerHTML,/seed-badge-art[^>]+aria-label="시드 등급 A"/);
 assert.match(h.$('choices').innerHTML,/<span class="person-controls"><button[^>]*class="late-btn[^>]*>늦참<\/button><button[^>]*class="early-btn[^>]*>조퇴<\/button><\/span>/);
 assert.match(css,/\.person-controls\{[^}]*display:flex;[^}]*flex-wrap:nowrap/);
 assert.match(css,/\.early-options\{[^}]*flex-wrap:wrap/);
@@ -41,6 +42,6 @@ assert.deepEqual(made.schedule.map(r=>r.early),[[],[],['가'],['가']]);
 h=harness();open=compile(h);await open(made);assert.match(h.$('choices').innerHTML,/조퇴 3라운드부터 제외/);assert.doesNotMatch(h.$('choices').innerHTML,/조퇴 4라운드부터 제외/);
 
 // Actual schedule renderer shows departure independently in both edit and detail.
-const render=new Function('scheduleTools','people','viewRound','esc','nameHTML','winBtn','matchStateControl',actual('scheduleHTML')+';return scheduleHTML;')(tools,people,1,esc,esc,()=>'',()=> '');
+const render=new Function('scheduleTools','people','viewRound','esc','nameHTML','winBtn','matchStateControl',actual('seedBadgeHTML')+actual('scheduleHTML')+';return scheduleHTML;')(tools,people,1,esc,esc,()=>'',()=> '');
 for(const editing of [false,true]){const html=render(made,editing,true,people);assert.match(html,/조퇴: 가/);assert.match(html,/늦참 대기: 가/);assert.match(html,/휴식:/);}
 console.log('early departure UI checks: PASS');

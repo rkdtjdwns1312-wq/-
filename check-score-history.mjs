@@ -16,7 +16,7 @@ function database(){
     async all(){return {results:statement.all(...params)};},async run(){return {meta:statement.run(...params)};},
     execute(){return /^\s*(SELECT|WITH)\b/i.test(sql)?{results:statement.all(...params)}:{meta:statement.run(...params)};}
   };},async batch(statements){sqlite.exec('BEGIN');try{const result=statements.map(s=>s.execute());sqlite.exec('COMMIT');return result;}catch(e){sqlite.exec('ROLLBACK');throw e;}}};
-  for(const name of migrations.filter(n=>n<'0016_'||n==='0025_member_to_guest.sql'))sqlite.exec(readFileSync(new URL(name,migrationDir),'utf8'));
+  for(const name of migrations.filter(n=>n<'0016_'||n==='0025_member_to_guest.sql'||n==='0026_rank_seed_grades.sql'))sqlite.exec(readFileSync(new URL(name,migrationDir),'utf8'));
   return {sqlite,DB};
 }
 
@@ -65,6 +65,7 @@ export async function runScoreHistoryChecks(){
     assert.equal(SCORE_WINDOW_MS,140*86400000);
     assert.equal(recent.person.points,63);assert.equal(recent.person.name,'이력 회원');
     assert.equal(recent.points.length,1);assert.equal(recent.points[0].kind,'settlement');assert.equal(recent.points[0].points,62);
+    assert.equal(recent.points[0].seed,'C','historical grade is the stored grade, not recalculated from current rank');
     assert.equal(recent.points[0].at,closedAt,'points use closure, not event creation or snapshot time');
     assert.equal(recent.points[0].scheduleId,'history-recent');assert.equal(recent.recordedFrom,oldAt);
     assert.ok(!recent.points.some(p=>['current','baseline','manual','snapshot','change'].includes(p.kind)));

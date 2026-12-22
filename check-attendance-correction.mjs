@@ -3,9 +3,10 @@ import { DatabaseSync } from 'node:sqlite';
 import { readFileSync,readdirSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import worker from './dist/server/index.js';
-import { orderRankingRows,seedForPoints } from './dist/server/rankings.js';
+import { orderRankingRows,seedForPoints,seedForRank } from './dist/server/rankings.js';
 
-function fixture(){
+function fixture(seedPolicy='points-v1'){
+  const orderRows=rows=>orderRankingRows(rows).map(r=>({...r,seed:seedPolicy==='rank-v1'?seedForRank(r.rank):seedForPoints(r.points)}));
   const sql=new DatabaseSync(':memory:');
   for(const name of readdirSync(new URL('./drizzle/',import.meta.url)).filter(n=>n.endsWith('.sql')).sort())sql.exec(readFileSync(new URL('./drizzle/'+name,import.meta.url),'utf8'));
   let beforeWrite=null,failWrite=false;
@@ -15,23 +16,23 @@ function fixture(){
   const run=async(...args)=>{const r=await call(...args),j=await r.json();assert.equal(r.status,200,JSON.stringify(j));return j;};
   const players=sql.prepare('SELECT * FROM ranking_members ORDER BY rank LIMIT 4').all();
   players.forEach((p,i)=>sql.prepare('UPDATE ranking_members SET points=?,seed=?,previous_points=?,floor_protected_at=NULL WHERE member_id=?').run(i===3?20:90-i*5,seedForPoints(i===3?20:90-i*5),i===3?20:90-i*5,p.member_id));
-  for(const r of orderRankingRows(sql.prepare('SELECT * FROM ranking_members WHERE hidden=0').all()))sql.prepare('UPDATE ranking_members SET rank=?,previous_rank=? WHERE member_id=?').run(r.rank,r.rank,r.member_id);
+  for(const r of orderRows(sql.prepare('SELECT * FROM ranking_members WHERE hidden=0').all()))sql.prepare('UPDATE ranking_members SET rank=?,previous_rank=?,seed=? WHERE member_id=?').run(r.rank,r.rank,r.seed,r.member_id);
   const guest=sql.prepare('SELECT * FROM guests WHERE hidden=0 LIMIT 1').get();sql.prepare('UPDATE guests SET points=65,previous_points=65 WHERE guest_id=?').run(guest.guest_id);
   const ids=players.map(p=>p.member_id);
   function manual(id,points,at){
     const before=sql.prepare('SELECT * FROM ranking_members WHERE member_id=?').get(id);
     sql.prepare('UPDATE ranking_members SET points=?,seed=?,floor_protected_at=NULL WHERE member_id=?').run(points,seedForPoints(points),id);
-    for(const r of orderRankingRows(sql.prepare('SELECT * FROM ranking_members WHERE hidden=0').all()))sql.prepare('UPDATE ranking_members SET rank=? WHERE member_id=?').run(r.rank,r.member_id);
+    for(const r of orderRows(sql.prepare('SELECT * FROM ranking_members WHERE hidden=0').all()))sql.prepare('UPDATE ranking_members SET rank=?,seed=? WHERE member_id=?').run(r.rank,r.seed,r.member_id);
     sql.prepare('INSERT INTO people_changes(id,person_type,person_id,action,before_points,after_points,reason,created_at) VALUES (?,?,?,?,?,?,?,?)').run('manual-'+crypto.randomUUID(),'member',id,'update',before.points,points,'manual test',at);
   }
   function legacyClose(id,at,deltas,guestDeltas=[],randomOnly=true){
     const before=sql.prepare('SELECT * FROM ranking_members WHERE hidden=0 ORDER BY rank').all();
     const map=new Map(deltas.map(x=>[x.id,x]));
-    const rows=orderRankingRows(before.map(r=>{const d=map.get(r.member_id)||{a:0,w:0,l:0},raw=r.points+d.a+d.w-d.l,p=Math.max(20,raw);return {...r,points:p,attendance:d.a,wins:d.w,losses:d.l,floor_protected_at:p>20?null:d.w+d.l>0&&raw<=20?at:r.floor_protected_at};}));
+    const rows=orderRows(before.map(r=>{const d=map.get(r.member_id)||{a:0,w:0,l:0},raw=r.points+d.a+d.w-d.l,p=Math.max(20,raw);return {...r,points:p,attendance:d.a,wins:d.w,losses:d.l,floor_protected_at:p>20?null:d.w+d.l>0&&raw<=20?at:r.floor_protected_at};}));
     const names=randomOnly?[...players.map(p=>p.name),guest.name]:before.slice(0,20).map(p=>p.name);
     const payload={title:id,names,rounds:1,schedule:[{round:1,method:randomOnly?'random':'same',g:[names.slice(0,4)]}],settledAt:at,results:randomOnly?{}:{'0-0':'a'}};
     sql.prepare('INSERT INTO board_posts(id,kind,payload,version,last_operation,created_at,updated_at) VALUES (?,?,?,2,?,?,?)').run(id,'schedule',JSON.stringify(payload),'settle-'+id,at,at);
-    sql.prepare('INSERT INTO ranking_settlements(schedule_id,settled_at,operation,rank_order_before) VALUES (?,?,?,?)').run(id,at,id,JSON.stringify(before.map(r=>r.member_id)));
+    sql.prepare('INSERT INTO ranking_settlements(schedule_id,settled_at,operation,rank_order_before,seed_policy) VALUES (?,?,?,?,?)').run(id,at,id,JSON.stringify(before.map(r=>r.member_id)),seedPolicy);
     for(const r of rows){const b=before.find(b=>b.member_id===r.member_id);sql.prepare('UPDATE ranking_members SET points=?,seed=?,rank=?,previous_rank=?,previous_points=?,attendance=?,wins=?,losses=?,floor_protected_at=? WHERE member_id=?').run(r.points,r.seed,r.rank,b.rank,b.points,r.attendance,r.wins,r.losses,r.floor_protected_at,r.member_id);const d=map.get(r.member_id);if(!d)continue;sql.prepare('INSERT INTO ranking_events(schedule_id,member_id,attendance_points,win_points,loss_points,total_points,points_before,points_after,rank_before,rank_after,seed_before,seed_after,created_at,floor_protected_before) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(id,r.member_id,d.a,d.w,d.l,r.points-b.points,b.points,r.points,b.rank,r.rank,b.seed,r.seed,at,b.floor_protected_at);}
     for(const d of guestDeltas){const b=sql.prepare('SELECT * FROM guests WHERE guest_id=?').get(d.id),p=Math.max(20,b.points+d.a+d.w-d.l);sql.prepare('UPDATE guests SET points=?,previous_points=?,attendance=?,wins=?,losses=? WHERE guest_id=?').run(p,b.points,d.a,d.w,d.l,d.id);sql.prepare('INSERT INTO guest_events(schedule_id,guest_id,attendance_points,win_points,loss_points,total_points,points_before,points_after,created_at,floor_protected_before) VALUES (?,?,?,?,?,?,?,?,?,?)').run(id,d.id,d.a,d.w,d.l,p-b.points,b.points,p,at,b.floor_protected_at);}
   }
@@ -41,7 +42,8 @@ function fixture(){
 
 export async function runAttendanceCorrectionChecks(){
   // Independent oracle: a clean history that never awarded the invalid credits.
-  const actual=fixture(),expected=fixture();
+  for(const policy of ['points-v1','rank-v1']){
+  const actual=fixture(policy),expected=fixture(policy);
   try{
     for(const [f,a] of [[actual,1],[expected,0]]){
       f.legacyClose('bad-one','2026-09-21T01:00:00.000Z',f.ids.map(id=>({id,a,w:0,l:0})),[{id:f.guest.guest_id,a,w:0,l:0}]);
@@ -49,6 +51,7 @@ export async function runAttendanceCorrectionChecks(){
       f.legacyClose('good','2026-09-22T01:00:00.000Z',f.ids.map((id,i)=>({id,a:1,w:i===3?0:2,l:i===3?3:0})),[{id:f.guest.guest_id,a:1,w:1,l:0}],false);
     }
     const p=await actual.run();await actual.run('POST',{fingerprint:p.fingerprint});
+    for(const r of expected.sql.prepare('SELECT member_id,rank FROM ranking_members WHERE hidden=0').all())expected.sql.prepare('UPDATE ranking_members SET seed=? WHERE member_id=?').run(seedForRank(r.rank),r.member_id);
     for(const query of [
       'SELECT member_id,points,seed,rank,floor_protected_at FROM ranking_members ORDER BY member_id',
       'SELECT guest_id,points FROM guests ORDER BY guest_id',
@@ -57,6 +60,7 @@ export async function runAttendanceCorrectionChecks(){
       'SELECT schedule_id,rank_order_before FROM ranking_settlements ORDER BY schedule_id'
     ])assert.deepEqual(actual.sql.prepare(query).all(),expected.sql.prepare(query).all(),'corrected history equals a clean replay: '+query);
   }finally{actual.sql.close();expected.sql.close();}
+  }
   for(const scenario of ['manual-tie','manual-floor']){
     const real=fixture(),clean=fixture();try{
       for(const [f,a] of [[real,1],[clean,0]]){

@@ -43,7 +43,7 @@ function actual(name){
   assert.ok(index>=0,name);
   return script.slice(declarations[index].index,declarations[index+1].index);
 }
-const editorFunctions=['scheduleHTML','startDraft','changed','editSchedule','addCourt','openRestPicker','persistDraft','save','openPicker'].map(actual).join('\n');
+const editorFunctions=['seedBadgeHTML','scheduleHTML','startDraft','changed','editSchedule','addCourt','openRestPicker','persistDraft','save','openPicker'].map(actual).join('\n');
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function editorHarness(EDITOR,api,getPeople=async()=>[]){
   const screen=new Map(),modal=new Map(),state={checked:[],focused:null},messages=[];

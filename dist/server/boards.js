@@ -5,7 +5,7 @@ import { operatorNavHtml,operatorNavCss } from './operator-nav.js';
 import { createScheduleTools } from './schedule-tools.js';
 import { operatorLogin } from './operator-login.js';
 import { adminLogin, adminKeyFor } from './admin-login.js';
-import { orderRankingRows, seedForPoints } from './rankings.js';
+import { orderRankingRows, seedForRank, guestGrade, currentGrade } from './rankings.js';
 import { readWeeklyResults } from './weekly-results.js';
 import { liveCourts } from './live-courts.js';
 import { createLiveView } from './live-client.js';
@@ -135,7 +135,7 @@ async function settleSchedule(db,id,input){
   for(let ri=0;ri<post.schedule.length;ri++){if(!isScored(ri))continue;for(let mi=0;mi<post.schedule[ri].g.length;mi++)if(!isVoid(post.schedule[ri].g[mi])&&!validResult(results[`${ri}-${mi}`]))missing.push(`${ri+1}라운드 ${mi+1}번 대진`);}
   if(mode==='scored'&&missing.length)return json({error:`승패를 모두 입력해주세요. 미입력: ${missing.join(', ')}`},400);
   if(!await legacyNamesAreUnambiguous(db,post))return json({error:'옛 대진의 이름이 숨김·이름 변경 기록과 겹쳐 참가자를 확인할 수 없습니다. 참가자 ID를 확인한 뒤 다시 마감해주세요.',conflict:true},409);
-  const rankingRows=(await db.prepare('SELECT * FROM ranking_members WHERE hidden=0 ORDER BY rank ASC').all()).results;
+  const rankingRows=(await db.prepare('SELECT * FROM ranking_members WHERE hidden=0 ORDER BY rank ASC').all()).results.map(r=>({...r,seed:seedForRank(r.rank)}));
   if(!rankingRows.length)return json({error:'회원 점수표를 준비하지 못했습니다.'},503);
   const byId=new Map(rankingRows.map(row=>[row.member_id,row]));
   const byName=new Map(rankingRows.map(row=>[row.name,row.member_id]));
@@ -177,12 +177,12 @@ async function settleSchedule(db,id,input){
     db.prepare("UPDATE board_posts SET payload=?,version=version+1,last_operation=?,updated_at=? WHERE id=? AND kind='schedule' AND version=?").bind(JSON.stringify(nextPayload),'settle-'+input.operation,at,id,input.version),
     // D1 batch is transactional: a failed version claim must abort ALL scoring.
     // The NOT NULL guard fails before any points/events are written.
-    db.prepare("INSERT INTO ranking_settlements (schedule_id,settled_at,operation,rank_order_before) VALUES (CASE WHEN changes()=1 AND EXISTS (SELECT 1 FROM board_posts WHERE id=? AND kind='schedule' AND version=? AND last_operation=? AND json_extract(payload,'$.settlementMode')=?) THEN ? ELSE NULL END,?,?,?)").bind(id,input.version+1,'settle-'+input.operation,mode,id,at,input.operation,JSON.stringify(rankingRows.map(r=>r.member_id)))
+    db.prepare("INSERT INTO ranking_settlements (schedule_id,settled_at,operation,rank_order_before,seed_policy) VALUES (CASE WHEN changes()=1 AND EXISTS (SELECT 1 FROM board_posts WHERE id=? AND kind='schedule' AND version=? AND last_operation=? AND json_extract(payload,'$.settlementMode')=?) THEN ? ELSE NULL END,?,?,?,'rank-v1')").bind(id,input.version+1,'settle-'+input.operation,mode,id,at,input.operation,JSON.stringify(rankingRows.map(r=>r.member_id)))
   ];
   const memberUpdates=nextRows.map(next=>{
     const before=byId.get(next.member_id),d=deltas.get(next.member_id);
     const movement=d&&d.wins+d.losses>0&&!next.rank_protected?before.rank-next.rank:0;
-    return {...next,seed:seedForPoints(next.points),previous_rank:before.rank,previous_points:before.points,updated_at:at,rank_movement:movement};
+    return {...next,previous_rank:before.rank,previous_points:before.points,updated_at:at,rank_movement:movement};
   });
   statements.push(updateRows(db,'ranking_members','member_id',memberUpdates,['points','seed','rank','previous_rank','previous_points','attendance','wins','losses','updated_at','rank_movement','rank_protected','floor_protected_at'],['edit_version']));
   const memberEvents=[...deltas].map(([memberId,d])=>{const before=byId.get(memberId),after=nextRows.find(r=>r.member_id===memberId);return {schedule_id:id,member_id:memberId,attendance_points:d.attendance,win_points:d.wins,loss_points:d.losses,total_points:after.points-before.points,points_before:before.points,points_after:after.points,rank_before:before.rank,rank_after:after.rank,seed_before:before.seed,seed_after:after.seed,created_at:at,floor_protected_before:before.floor_protected_at};});
@@ -221,7 +221,7 @@ async function unsettleSchedule(db,id,input={}){
   const latest=await db.prepare('SELECT schedule_id,rank_order_before FROM ranking_settlements ORDER BY settled_at DESC,rowid DESC LIMIT 1').first();
   if(!latest||latest.schedule_id!==id)return json({error:'가장 최근에 마감한 대진표만 마감을 취소할 수 있어요.'},409);
   const events=(await db.prepare('SELECT * FROM ranking_events WHERE schedule_id=?').bind(id).all()).results;
-  const rankingRows=(await db.prepare('SELECT * FROM ranking_members WHERE hidden=0 ORDER BY rank ASC').all()).results;
+  const rankingRows=(await db.prepare('SELECT * FROM ranking_members WHERE hidden=0 ORDER BY rank ASC').all()).results.map(r=>({...r,seed:seedForRank(r.rank)}));
   const reverted=rankingRows.map(r=>({...r}));
   const revById=new Map(reverted.map(r=>[r.member_id,r]));
   const guestRows=(await db.prepare('SELECT * FROM guests WHERE hidden=0').all()).results;
@@ -248,7 +248,7 @@ async function unsettleSchedule(db,id,input={}){
     db.prepare('DELETE FROM ranking_settlements WHERE schedule_id=?').bind(id),
     db.prepare("UPDATE board_posts SET payload=?,version=version+1,last_operation='unsettle',updated_at=? WHERE id=? AND kind='schedule' AND version=?").bind(JSON.stringify(nextPayload),at,id,row.version)
   ];
-  statements.push(updateRows(db,'ranking_members','member_id',nextRows.map(next=>({...next,seed:seedForPoints(next.points),previous_rank:next.rank,previous_points:next.points,updated_at:at,rank_movement:0,rank_protected:0})),['points','seed','rank','previous_rank','previous_points','attendance','wins','losses','updated_at','rank_movement','rank_protected','floor_protected_at'],['edit_version']));
+  statements.push(updateRows(db,'ranking_members','member_id',nextRows.map(next=>({...next,previous_rank:next.rank,previous_points:next.points,updated_at:at,rank_movement:0,rank_protected:0})),['points','seed','rank','previous_rank','previous_points','attendance','wins','losses','updated_at','rank_movement','rank_protected','floor_protected_at'],['edit_version']));
   statements.push(db.prepare('UPDATE guests SET rank_protected=0,edit_version=edit_version+1 WHERE hidden=0'));
   statements.push(updateRows(db,'guests','guest_id',[...gTouched].map(gid=>{const g=gRev.get(gid);return {...g,previous_points:g.points};}),['points','previous_points','attendance','wins','losses','floor_protected_at']));
   try{await commitRoster(db,revision,statements);}catch(error){
@@ -346,8 +346,8 @@ export default {async fetch(request,env){
   if(path==='/api/people'&&request.method==='GET'){
     if(!env.DB)return json({error:'Storage unavailable'},503);
     const weekly=await readWeeklyResults(env.DB);
-    const members=(await env.DB.prepare('SELECT member_id,name,seed,points,is_operator,edit_version FROM ranking_members WHERE hidden=0 ORDER BY rank ASC').all()).results.map(r=>({id:r.member_id,name:r.name,type:'member',seed:seedForPoints(r.points),points:r.points,is_operator:r.is_operator,edit_version:r.edit_version}));
-    const guests=(await env.DB.prepare('SELECT guest_id,name,points,previous_points,attendance,wins,losses,rank_protected,floor_protected_at,edit_version,demoted_member_id FROM guests WHERE hidden=0 ORDER BY points DESC').all()).results.map(r=>weekly.guest(r)).map(r=>({id:r.guest_id,name:r.name,type:'guest',seed:seedForPoints(r.points),points:r.points,previous_points:r.previous_points,attendance:r.attendance,wins:r.wins,losses:r.losses,rank_protected:r.rank_protected,floor_protected_at:r.floor_protected_at,edit_version:r.edit_version}));
+    const members=(await env.DB.prepare('SELECT member_id,name,seed,rank,points,is_operator,edit_version FROM ranking_members WHERE hidden=0 ORDER BY rank ASC').all()).results.map(r=>({id:r.member_id,name:r.name,type:'member',rank:r.rank,seed:seedForRank(r.rank),points:r.points,is_operator:r.is_operator,edit_version:r.edit_version}));
+    const guests=(await env.DB.prepare('SELECT guest_id,name,points,previous_points,attendance,wins,losses,rank_protected,floor_protected_at,edit_version,demoted_member_id FROM guests WHERE hidden=0 ORDER BY points DESC').all()).results.map(r=>weekly.guest(r)).map(r=>({id:r.guest_id,name:r.name,type:'guest',...guestGrade(r.points,members),points:r.points,previous_points:r.previous_points,attendance:r.attendance,wins:r.wins,losses:r.losses,rank_protected:r.rank_protected,floor_protected_at:r.floor_protected_at,edit_version:r.edit_version}));
     return json({people:[...members,...guests],displaySettlementId:weekly.scheduleId});
   }
       if(path==='/api/rankings'&&request.method==='GET'){
@@ -362,7 +362,7 @@ export default {async fetch(request,env){
           const kinds=attendanceHistories.kinds?.get(r.member_id);
           const attendance_entries=attendance_dates.map(date=>({date,kind:kinds?.get(date)||'flash'}));
           const regular_attendance_3m=recentRegularAttendance(attendance_entries,today);
-          return {...weekly.member(r),cumulative_attendance:attendance_dates.length,attendance_dates,attendance_entries,regular_attendance_3m,...ghostMemberTiming(attendance_entries,today,sourceDate)};
+          return {...weekly.member(r),seed:seedForRank(r.rank),cumulative_attendance:attendance_dates.length,attendance_dates,attendance_entries,regular_attendance_3m,...ghostMemberTiming(attendance_entries,today,sourceDate)};
         });
         return json({items,source:'콕끼리 시드 관리표.xlsx',sourceDate,updatedDate,today,attendanceWindowStart,displaySettlementId:weekly.scheduleId});
       }
@@ -383,17 +383,17 @@ export default {async fetch(request,env){
         if(type==='member'){
           const id='custom-m-'+crypto.randomUUID();
           await commitRoster(env.DB,revision,[
-            env.DB.prepare('INSERT INTO ranking_members (member_id,name,points,seed,rank,previous_rank,previous_points,attendance,wins,losses,updated_at,hidden) VALUES (?,?,?,?,?,?,?,0,0,0,?,0)').bind(id,name,points,seedForPoints(points),999999,999999,points,at),
+            env.DB.prepare('INSERT INTO ranking_members (member_id,name,points,seed,rank,previous_rank,previous_points,attendance,wins,losses,updated_at,hidden) VALUES (?,?,?,?,?,?,?,0,0,0,?,0)').bind(id,name,points,seedForRank(999999),999999,999999,points,at),
             env.DB.prepare('INSERT INTO people_changes (id,person_type,person_id,action,before_name,after_name,before_points,after_points,reason,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)').bind('pc-'+crypto.randomUUID(),'member',id,'create',null,name,null,points,'운영진이 새 회원을 추가함',at)
           ],[{member_id:id,name,points,rank:999999}]);
-          return json({data:{id,name,type,points,seed:seedForPoints(points)}});
+          return json({data:{id,name,type,points,...await currentGrade(env.DB,type,id,points)}});
         }
         const gid='custom-g-'+crypto.randomUUID();
         await commitRoster(env.DB,revision,[
           env.DB.prepare('INSERT INTO guests (guest_id,name,points,previous_points,attendance,wins,losses,hidden,created_at) VALUES (?,?,?,?,0,0,0,0,?)').bind(gid,name,points,points,at),
           env.DB.prepare('INSERT INTO people_changes (id,person_type,person_id,action,before_name,after_name,before_points,after_points,reason,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)').bind('pc-'+crypto.randomUUID(),'guest',gid,'create',null,name,null,points,'운영진이 새 게스트를 추가함',at)
         ]);
-        return json({data:{id:gid,name,type,points,seed:seedForPoints(points)}});
+        return json({data:{id:gid,name,type,points,...await currentGrade(env.DB,type,gid,points)}});
       }
       if(path==='/api/people/update'&&request.method==='POST'){
         if(!key||request.headers.get('x-kokkiri-editor')!==key)return json({error:'운영진만 정보를 수정할 수 있습니다.'},403);
@@ -418,14 +418,14 @@ export default {async fetch(request,env){
         if(memberDup||guestDup)return json({error:'회원 또는 게스트에 같은 이름이 이미 있어요. 다른 이름을 써주세요.'},409);
         const at=new Date().toISOString(),pointsChanged=points!==current.points;
         const updateSql=type==='member'
-          ?'UPDATE ranking_members SET name=?,points=?,seed=?,previous_points=CASE WHEN ? THEN ? ELSE previous_points END,rank_movement=CASE WHEN ? THEN 0 ELSE rank_movement END,rank_protected=CASE WHEN ? THEN 0 ELSE rank_protected END,floor_protected_at=CASE WHEN ? THEN NULL ELSE floor_protected_at END,edit_version=edit_version+1,updated_at=? WHERE member_id=? AND hidden=0 AND edit_version=?'
+          ?'UPDATE ranking_members SET name=?,points=?,previous_points=CASE WHEN ? THEN ? ELSE previous_points END,rank_movement=CASE WHEN ? THEN 0 ELSE rank_movement END,rank_protected=CASE WHEN ? THEN 0 ELSE rank_protected END,floor_protected_at=CASE WHEN ? THEN NULL ELSE floor_protected_at END,edit_version=edit_version+1,updated_at=? WHERE member_id=? AND hidden=0 AND edit_version=?'
           :'UPDATE guests SET name=?,points=?,previous_points=CASE WHEN ? THEN ? ELSE previous_points END,rank_protected=CASE WHEN ? THEN 0 ELSE rank_protected END,floor_protected_at=CASE WHEN ? THEN NULL ELSE floor_protected_at END,edit_version=edit_version+1 WHERE guest_id=? AND hidden=0 AND edit_version=?';
         const updateStatement=type==='member'
-          ?env.DB.prepare(updateSql).bind(name,points,seedForPoints(points),pointsChanged?1:0,points,pointsChanged?1:0,pointsChanged?1:0,pointsChanged?1:0,at,id,expectedVersion)
+          ?env.DB.prepare(updateSql).bind(name,points,pointsChanged?1:0,points,pointsChanged?1:0,pointsChanged?1:0,pointsChanged?1:0,at,id,expectedVersion)
           :env.DB.prepare(updateSql).bind(name,points,pointsChanged?1:0,points,pointsChanged?1:0,pointsChanged?1:0,id,expectedVersion);
         const history=env.DB.prepare('INSERT INTO people_changes (id,person_type,person_id,action,before_name,after_name,before_points,after_points,reason,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)').bind('pc-'+crypto.randomUUID(),type,id,'update',current.name,name,current.points,points,reason,at);
         await commitRoster(env.DB,revision,[updateStatement,history],type==='member'?[{member_id:id,name,points,...(pointsChanged?{floor_protected_at:null}:{})}]:null);
-        return json({data:{id,type,name,points,seed:seedForPoints(points),edit_version:expectedVersion+1}});
+        return json({data:{id,type,name,points,...await currentGrade(env.DB,type,id,points),edit_version:expectedVersion+1}});
       }
       if(path==='/api/people/history'&&request.method==='GET'){
         if(!key||request.headers.get('x-kokkiri-editor')!==key)return json({error:'운영진만 변경 이력을 볼 수 있습니다.'},403);
@@ -471,7 +471,7 @@ export default {async fetch(request,env){
         const memberNames=new Set((await env.DB.prepare('SELECT name FROM ranking_members WHERE hidden=0').all()).results.map(r=>r.name));
         for(const g of activeGuests)if(!ids.includes(g.guest_id))memberNames.add(g.name);
         for(const g of chosen){if(memberNames.has(g.name))return json({error:`이미 회원에 같은 이름(${g.name})이 있어요. 이름을 바꾼 뒤 이관해주세요.`},409);memberNames.add(g.name);}
-        const at=new Date().toISOString(),memberChanges=chosen.map(g=>({member_id:'custom-m-'+crypto.randomUUID(),name:g.name,points:g.points,seed:seedForPoints(g.points),rank:999999,previous_rank:999999,previous_points:g.previous_points,attendance:g.attendance,wins:g.wins,losses:g.losses,updated_at:at,hidden:0,rank_protected:g.rank_protected,floor_protected_at:g.floor_protected_at,promoted_guest_id:g.guest_id}));
+        const at=new Date().toISOString(),memberChanges=chosen.map(g=>({member_id:'custom-m-'+crypto.randomUUID(),name:g.name,points:g.points,seed:seedForRank(999999),rank:999999,previous_rank:999999,previous_points:g.previous_points,attendance:g.attendance,wins:g.wins,losses:g.losses,updated_at:at,hidden:0,rank_protected:g.rank_protected,floor_protected_at:g.floor_protected_at,promoted_guest_id:g.guest_id}));
         const histories=chosen.map(g=>({id:'pc-'+crypto.randomUUID(),person_type:'guest',person_id:g.guest_id,action:'promote',before_name:g.name,after_name:g.name,before_points:g.points,after_points:g.points,reason:'운영진이 게스트를 회원으로 이관함',created_at:at}));
         const stmts=[insertRows(env.DB,'ranking_members',['member_id','name','points','seed','rank','previous_rank','previous_points','attendance','wins','losses','updated_at','hidden','rank_protected','floor_protected_at','promoted_guest_id'],memberChanges),env.DB.prepare('UPDATE guests SET hidden=1,edit_version=edit_version+1 WHERE guest_id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(chosen.map(g=>g.guest_id))),insertRows(env.DB,'people_changes',['id','person_type','person_id','action','before_name','after_name','before_points','after_points','reason','created_at'],histories)];
         await commitRoster(env.DB,revision,stmts,memberChanges);

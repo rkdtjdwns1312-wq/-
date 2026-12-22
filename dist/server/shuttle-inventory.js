@@ -23,7 +23,7 @@ function validEntries(entries){
   let cumulative=0;
   for(const entry of entries.map((entry,index)=>({...entry,index})).sort((a,b)=>a.date.localeCompare(b.date)||a.index-b.index)){
     cumulative+=entry.change;
-    if(!Number.isSafeInteger(cumulative)||cumulative<0)return false;
+    if(!Number.isSafeInteger(cumulative))return false;
   }
   return true;
 }
@@ -61,7 +61,7 @@ export async function shuttleInventory(request,env){
     if(request.method==='GET')return json({data:unpack(await readState())});
     const parsed=await readInput(request);if(parsed.error)return parsed.error;
     const input=parsed.data;
-    if(!exactKeys(input,['entries','version','operation'])||!Number.isSafeInteger(input.version)||input.version<0||input.version>=Number.MAX_SAFE_INTEGER||typeof input.operation!=='string'||!uuid.test(input.operation)||!validEntries(input.entries))return json({error:'날짜·콕 변동 개수·메모를 확인해주세요. 누계는 0개보다 작아질 수 없습니다.'},400);
+    if(!exactKeys(input,['entries','version','operation'])||!Number.isSafeInteger(input.version)||input.version<0||input.version>=Number.MAX_SAFE_INTEGER||typeof input.operation!=='string'||!uuid.test(input.operation)||!validEntries(input.entries))return json({error:'날짜·0이 아닌 정수 변동 개수·메모를 확인해주세요. 변동 개수는 -1,000,000~1,000,000개까지 입력할 수 있습니다.'},400);
     const operation=input.operation.toLowerCase();
     const previousOperation=()=>env.DB.prepare('SELECT request_payload,previous_snapshot,new_snapshot FROM shuttle_inventory_revisions WHERE operation=?').bind(operation).first();
     const replay=row=>{const previous=JSON.parse(row.previous_snapshot),stored=JSON.parse(row.request_payload);return requestPayloadOf(stored,previous.entries)===requestPayloadOf(input,previous.entries)?json({data:JSON.parse(row.new_snapshot)}):conflict();};

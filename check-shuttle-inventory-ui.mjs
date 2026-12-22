@@ -30,6 +30,18 @@ export async function runShuttleInventoryUIChecks(){
     const put=h.calls.find(call=>call.method==='PUT');assert.equal(put.path,'/api/shuttle-inventory');assert.equal(put.body.version,2);assert.ok(put.body.operation);assert.ok(put.body.entries.some(entry=>entry.change===15));assert.equal(put.body.entries.find(entry=>entry.id==='11111111-1111-4111-8111-111111111111').note,'정모 3개 사용 · 확인 완료');assert.ok(h.messages.includes('콕 재고 기록을 저장했습니다.'));
   }
   assert.match(createLedgerView.toString(),/id="ledgerInventory">콕 재고 관리/,'ledger shows the inventory button beside list buttons');
+  {
+    const h=harness();await h.open();await h.app.querySelector('#inventoryEdit').dispatch('click');
+    const input=h.app.querySelectorAll('[data-inventory-field="change"]')[0];
+    assert.equal(input.attrs.inputmode,'text','mobile keyboard permits a minus sign');
+    for(const invalid of ['-','1.5','1e3','0','-1000001']){
+      input.value=invalid;await input.dispatch('input');await h.app.querySelector('#inventorySave').dispatch('click');
+      assert.equal(h.calls.filter(c=>c.method==='PUT').length,0,'incomplete or invalid signed integer cannot save');
+    }
+    input.value='-5';await input.dispatch('input');await h.app.querySelector('#inventorySave').dispatch('click');
+    const saved=h.calls.find(c=>c.method==='PUT');assert.ok(saved);assert.equal(saved.body.entries.reduce((n,e)=>n+e.change,0),-8);
+    assert.ok(h.app.innerHTML.includes('-8개'),'negative total remains visible after saving');
+  }
   assert.match(createLedgerView.toString(),/createShuttleInventory/,'ledger wires the inventory factory');
   assert.match(shuttleInventoryCss,/\.inventory-scroll\{[^}]*overflow:auto/s);assert.match(shuttleInventoryCss,/\.inventory-table th\{[^}]*position:sticky/s);assert.match(shuttleInventoryCss,/\.inventory-in\{color:/);assert.match(shuttleInventoryCss,/\.inventory-out\{color:/);
   assert.match(shuttleInventoryCss,/\.inventory-memo\{/);assert.match(shuttleInventoryCss,/\.inventory-note-paper\{/);

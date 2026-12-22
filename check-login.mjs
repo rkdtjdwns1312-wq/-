@@ -1,3 +1,5 @@
+import {seedForRank,guestGrade} from './dist/server/rankings.js';
+import {runRankSeedChecks} from './check-rank-seed.mjs';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync,readdirSync } from 'node:fs';
@@ -84,10 +86,10 @@ for(const row of membersWithoutRegularAttendance){
   assert.equal(row.ghost_since,fallbackGhostStart);
   assert.equal(row.ghost_days,fallbackGhostDays>=0?fallbackGhostDays:null);
 }
-const sio=rankingData.items.find(row=>row.name==='시오'),newMember=rankingData.items.find(row=>row.name==='호잇');assert.equal(sio.points,99);assert.equal(sio.seed,'B+');assert.equal(newMember.points,123);assert.equal(newMember.seed,'A+');
-// 주밤(115)·로토(104): the sheet said A+, the operator confirmed A on 2026-09-12; seeds follow the points rule everywhere, including the roster shown to operators.
-const jubam=rankingData.items.find(row=>row.name==='주밤'),roto=rankingData.items.find(row=>row.name==='로토');assert.equal(jubam.points,115);assert.equal(jubam.seed,'A');assert.equal(roto.points,104);assert.equal(roto.seed,'A');
-const peopleData=await (await worker.fetch(new Request(origin+'/api/people'),env)).json();assert.equal(peopleData.people.find(p=>p.name==='주밤').seed,'A');assert.equal(peopleData.people.find(p=>p.name==='로토').seed,'A');
+const sio=rankingData.items.find(row=>row.name==='시오'),newMember=rankingData.items.find(row=>row.name==='호잇');assert.equal(sio.points,99);assert.equal(sio.seed,seedForRank(sio.rank));assert.equal(newMember.points,123);assert.equal(newMember.seed,seedForRank(newMember.rank));
+// Current grades follow member rank, while original points remain unchanged.
+const jubam=rankingData.items.find(row=>row.name==='주밤'),roto=rankingData.items.find(row=>row.name==='로토');assert.equal(jubam.points,115);assert.equal(jubam.seed,seedForRank(jubam.rank));assert.equal(roto.points,104);assert.equal(roto.seed,seedForRank(roto.rank));
+const peopleData=await (await worker.fetch(new Request(origin+'/api/people'),env)).json();assert.equal(peopleData.people.find(p=>p.name==='주밤').seed,jubam.seed);assert.equal(peopleData.people.find(p=>p.name==='로토').seed,roto.seed);
 const guestPeople=peopleData.people.filter(p=>p.type==='guest');assert.equal(guestPeople.length,35);assert.ok(guestPeople.every(p=>Number.isInteger(p.points)&&p.points>=20));assert.equal(guestPeople.find(p=>p.name==='몽구').points,125);assert.equal(guestPeople.find(p=>p.name==='우니').points,20);
 // 요청 045: 회원 명단의 (부재)·(서울) 표기 제거
 assert.ok(rankingData.items.every(r=>!/\((?:서울|부재)\)/.test(r.name)),'회원 랭킹 이름에 (부재)/(서울)가 없어야 합니다');
@@ -102,18 +104,18 @@ const memberPeople=peopleData.people.filter(p=>p.type==='member');assert.ok(memb
 const addP=(name,type,points,key=env.EDITOR_KEY)=>worker.fetch(new Request(origin+'/api/people',{method:'POST',headers:{'content-type':'application/json',...(key?{'x-kokkiri-editor':key}:{})},body:JSON.stringify({name,type,points})}),env);
 assert.equal((await addP('추가회원','member',55,null)).status,403);
 const addM=await addP('추가회원','member',55);assert.equal(addM.status,200);const addMId=(await addM.json()).data.id;
-const rkA=await (await worker.fetch(new Request(origin+'/api/rankings'),env)).json();assert.equal(rkA.items.length,62);assert.ok(rkA.items.some(r=>r.name==='추가회원'&&r.seed==='D+'));
+const rkA=await (await worker.fetch(new Request(origin+'/api/rankings'),env)).json();assert.equal(rkA.items.length,62);assert.ok(rkA.items.some(r=>r.name==='추가회원'&&r.seed===seedForRank(r.rank)));
 assert.equal((await addP('추가회원','member',20)).status,409);
 const memberInfo=(await (await worker.fetch(new Request(origin+'/api/people'),env)).json()).people.find(p=>p.name==='추가회원');
 const updateP=(body,key=env.EDITOR_KEY)=>worker.fetch(new Request(origin+'/api/people/update',{method:'POST',headers:{'content-type':'application/json',...(key?{'x-kokkiri-editor':key}:{})},body:JSON.stringify(body)}),env);
 assert.equal((await updateP({id:memberInfo.id,type:'member',name:'추가회원',points:65,reason:'최신 기준표 반영',expectedVersion:memberInfo.edit_version},null)).status,403);
-const updatedMember=await updateP({id:memberInfo.id,type:'member',name:'추가회원',points:65,reason:'최신 기준표 반영',expectedVersion:memberInfo.edit_version});assert.equal(updatedMember.status,200);assert.equal((await updatedMember.json()).data.seed,'C');
+const updatedMember=await updateP({id:memberInfo.id,type:'member',name:'추가회원',points:65,reason:'최신 기준표 반영',expectedVersion:memberInfo.edit_version});assert.equal(updatedMember.status,200);{const saved=(await updatedMember.json()).data;assert.equal(saved.seed,seedForRank(saved.rank));};
 assert.equal((await updateP({id:memberInfo.id,type:'member',name:'추가회원',points:70,reason:'오래된 화면 저장',expectedVersion:memberInfo.edit_version})).status,409);
 const memberHistory=await (await worker.fetch(new Request(origin+'/api/people/history?type=member&id='+encodeURIComponent(memberInfo.id),{headers:{'x-kokkiri-editor':env.EDITOR_KEY}}),env)).json();assert.ok(memberHistory.items.some(h=>h.action==='update'&&h.after_points===65&&h.reason==='최신 기준표 반영'));
 const addG=await addP('추가게스트','guest',30);assert.equal(addG.status,200);const addGId=(await addG.json()).data.id;
-const guestInfo=(await (await worker.fetch(new Request(origin+'/api/people'),env)).json()).people.find(p=>p.id===addGId);const updatedGuest=await updateP({id:addGId,type:'guest',name:'추가게스트',points:40,reason:'게스트 시드 재확인',expectedVersion:guestInfo.edit_version});assert.equal(updatedGuest.status,200);assert.equal((await updatedGuest.json()).data.seed,'D');
+const guestInfo=(await (await worker.fetch(new Request(origin+'/api/people'),env)).json()).people.find(p=>p.id===addGId);const updatedGuest=await updateP({id:addGId,type:'guest',name:'추가게스트',points:40,reason:'게스트 시드 재확인',expectedVersion:guestInfo.edit_version});assert.equal(updatedGuest.status,200);{const saved=(await updatedGuest.json()).data;assert.equal(saved.seed,guestGrade(40,db.prepare('SELECT points FROM ranking_members WHERE hidden=0').all()).seed);};
 const guestHistory=await (await worker.fetch(new Request(origin+'/api/people/history?type=guest&id='+encodeURIComponent(addGId),{headers:{'x-kokkiri-editor':env.EDITOR_KEY}}),env)).json();assert.ok(guestHistory.items.some(h=>h.action==='update'&&h.after_points===40));
-const ppA=(await (await worker.fetch(new Request(origin+'/api/people'),env)).json()).people;assert.ok(ppA.some(p=>p.name==='추가게스트'&&p.type==='guest'&&p.points===40&&p.seed==='D'));assert.equal(ppA.filter(p=>p.type==='guest').length,36);
+const ppA=(await (await worker.fetch(new Request(origin+'/api/people'),env)).json()).people;assert.ok(ppA.some(p=>p.name==='추가게스트'&&p.type==='guest'&&p.points===40&&p.seed===guestGrade(40,ppA.filter(r=>r.type==='member')).seed));assert.equal(ppA.filter(p=>p.type==='guest').length,36);
 assert.equal((await worker.fetch(new Request(origin+'/api/people/hide',{method:'POST',headers:{'content-type':'application/json','x-kokkiri-editor':env.EDITOR_KEY},body:JSON.stringify({ids:[addMId,addGId]})}),env)).status,200);
 const rkB=await (await worker.fetch(new Request(origin+'/api/rankings'),env)).json();assert.equal(rkB.items.length,61);assert.ok(!rkB.items.some(r=>r.name==='추가회원'));
 assert.ok(rkB.items.map(r=>r.rank).every((v,i)=>v===i+1),'삭제 후에도 회원 순위가 1..N 연속이어야 합니다');
@@ -235,7 +237,7 @@ assert.equal(aap('호잇')-abv.h,2);assert.equal(aap('뚜기')-abv.t,2);assert.e
 // 요청 063: 9월 12일 토요일 정모 대진표(마이그레이션 게시) 로드·정산 검증
 const jm=(await (await worker.fetch(new Request(origin+'/api/posts/jeongmo-2026-09-12'),env)).json()).data;
 assert.equal(jm.title,'9월 12일 토요일 정모');assert.equal(jm.names.length,28);assert.equal(jm.schedule.length,5);assert.deepEqual(jm.absent,['텐텐']);assert.equal(jm.schedule[4].g.length,8);
-const jmGuests=(await (await worker.fetch(new Request(origin+'/api/people'),env)).json()).people.filter(p=>p.type==='guest'&&['아식스','제냐','허니'].includes(p.name));assert.equal(jmGuests.length,3);assert.equal(jmGuests.find(p=>p.name==='아식스').seed,'A');
+const jmGuests=(await (await worker.fetch(new Request(origin+'/api/people'),env)).json()).people.filter(p=>p.type==='guest'&&['아식스','제냐','허니'].includes(p.name));assert.equal(jmGuests.length,3);assert.equal(jmGuests.find(p=>p.name==='아식스').seed,guestGrade(jmGuests.find(p=>p.name==='아식스').points,db.prepare('SELECT points FROM ranking_members WHERE hidden=0').all()).seed);
 const jmB=(await (await worker.fetch(new Request(origin+'/api/rankings'),env)).json()).items,jbp=n=>{const r=jmB.find(x=>x.name===n);return r?r.points:null;};
 const rotoB=jbp('로토'),chilB=jbp('곽동칠');
 const jmSettle=await worker.fetch(new Request(origin+'/api/posts/jeongmo-2026-09-12/settle',{method:'POST',headers:{'content-type':'application/json','x-kokkiri-editor':env.EDITOR_KEY},body:JSON.stringify({version:jm.version,operation:'settle-jeongmo'})}),env);
@@ -314,6 +316,7 @@ assert.ok(bkData.manualAttendance.some(row=>row.attendance_date==='2026-09-02'&&
 await worker.scheduled({cron:'0 0 * * 0'},env,{waitUntil(){}});
 assert.ok((await (await worker.fetch(new Request(origin+'/api/backups',{headers:{'x-kokkiri-admin':adminKey}}),env)).json()).items.length>=2);
 await runRankingProtectionChecks();
+await runRankSeedChecks();
 await runScheduleChecks({worker,env,origin});
 await runWeeklyResultsChecks();
 await runMatchProgressChecks();

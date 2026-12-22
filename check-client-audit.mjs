@@ -27,8 +27,8 @@ function actual(name){
   throw Error('unterminated '+name);
 }
 const scheduleInfoStub=()=>({read:()=>({title:'10월 25일(일) 테스트 18:00'})});
-function compile(name,scope){scope={createScheduleInfo:scheduleInfoStub,rosterPickerOwner:0,...scope};return new Function(...Object.keys(scope),actual(name)+'\nreturn '+name+';')(...Object.values(scope));}
-function compilePicker(scope){scope={createScheduleInfo:scheduleInfoStub,...scope};return new Function(...Object.keys(scope),'let routeToken=1,rosterPickerOwner=0;'+actual('openPicker')+'\nreturn {openPicker,navigate(){routeToken++;}};')(...Object.values(scope));}
+function compile(name,scope){scope={createScheduleInfo:scheduleInfoStub,rosterPickerOwner:0,...scope};return new Function(...Object.keys(scope),actual('seedBadgeHTML')+'\n'+actual(name)+'\nreturn '+name+';')(...Object.values(scope));}
+function compilePicker(scope){scope={createScheduleInfo:scheduleInfoStub,...scope};return new Function(...Object.keys(scope),'let routeToken=1,rosterPickerOwner=0;'+actual('seedBadgeHTML')+actual('openPicker')+'\nreturn {openPicker,navigate(){routeToken++;}};')(...Object.values(scope));}
 
 function dialogHarness(){
   let children=[];
@@ -111,7 +111,7 @@ async function checkBoardListArrows(){
 async function checkPickerCancelIsolation(){
   const h=dialogHarness(),people=[{id:'m1',name:'회원',type:'member',seed:'A',points:100}];
   const openPicker=compile('openPicker',{
-    EDITOR:'operator',getPeople:async()=>people,message(){},people,dialog:h.dialog,$:h.$,esc,nameHTML:esc,seedHTML:esc,
+    EDITOR:'operator',getPeople:async()=>people,message(){},people,dialog:h.dialog,$:h.$,esc,nameHTML:esc,
     crypto:{randomUUID:()=> 'adhoc-id'},scheduleTools:{generate(){return [];},},createScheduleInfo:()=>({read:()=>({title:'테스트',scheduleDate:'2026-09-19',meetingType:'정모'})}),OPERATORS:new Set(),confirm:()=>true,alert(){},window:{scrollTo(){}},stamp:()=>'',editSchedule(){},dirty:false,routeToken:1,
   });
   await openPicker(null);
@@ -125,7 +125,7 @@ async function checkPickerLocalNamesAndNavigation(){
   {
     const h=dialogHarness(),load=deferred();
     const picker=compilePicker({
-      EDITOR:'operator',getPeople:()=>load.promise,message(){},people:[],dialog:h.dialog,$:h.$,esc,nameHTML:esc,seedHTML:esc,
+      EDITOR:'operator',getPeople:()=>load.promise,message(){},people:[],dialog:h.dialog,$:h.$,esc,nameHTML:esc,
       crypto:{randomUUID:()=> 'adhoc-id'},scheduleTools:{generate(){return [];},},createScheduleInfo:()=>({read:()=>({title:'테스트',scheduleDate:'2026-09-19',meetingType:'정모'})}),OPERATORS:new Set(),confirm:()=>true,alert(){},window:{scrollTo(){}},stamp:()=>'',editSchedule(){},dirty:false,
     });
     const pending=picker.openPicker(null);picker.navigate();load.resolve();await pending;
@@ -138,7 +138,7 @@ async function checkPickerLocalNamesAndNavigation(){
       {id:'a',name:'A',type:'member',seed:'C',points:60},{id:'b',name:'B',type:'member',seed:'D',points:40},{id:'c',name:'C',type:'member',seed:'E',points:20},
     ];
     const openPicker=compile('openPicker',{
-      EDITOR:'operator',getPeople:async()=>people,message(){},people,dialog:h.dialog,$:h.$,esc,nameHTML:esc,seedHTML:esc,nameOf:()=> 'GLOBAL-NAME',
+      EDITOR:'operator',getPeople:async()=>people,message(){},people,dialog:h.dialog,$:h.$,esc,nameHTML:esc,nameOf:()=> 'GLOBAL-NAME',
       crypto:{randomUUID:()=> 'new'},scheduleTools:{generate(value){roster.push(...value);return [];},},OPERATORS:new Set(),confirm:()=>true,alert(){},window:{scrollTo(){}},stamp:()=>'',editSchedule(){},dirty:false,routeToken:1,
     });
     await openPicker({id:'draft',participantIds:people.map(p=>p.id),names:['중복 (회원)','중복 (게스트)','A','B','C'],courts:1,rounds:1,absent:[]});
@@ -160,9 +160,9 @@ async function checkLatestDrawPoints(){
   const pickerInput={id:'balance-draft',participantIds:fixture.map(p=>p.id),names:fixture.map(p=>p.name),courts:1,rounds:1,schedule:[{method:'same'}],absent:[]};
   {
     const h=dialogHarness(),made=[];let current=fixture,calls=0;
-    const scope={EDITOR:'operator',initial:fixture,api:async()=>{calls++;return {people:current};},syncOperators(){},message(){},dialog:h.dialog,$:h.$,esc,nameHTML:esc,seedHTML:esc,
+    const scope={EDITOR:'operator',initial:fixture,api:async()=>{calls++;return {people:current};},syncOperators(){},message(){},dialog:h.dialog,$:h.$,esc,nameHTML:esc,
       crypto:{randomUUID:()=> 'local-draw'},scheduleTools:createScheduleTools(),OPERATORS:new Set(),confirm:()=>true,alert(){},window:{scrollTo(){}},stamp:()=>'',editSchedule:d=>made.push(d)};
-    const picker=new Function(...Object.keys(scope),'let people=initial,peopleRead=0,routeToken=1,dirty=false,rosterPickerOwner=0;'+actual('getPeople')+actual('openPicker')+';return openPicker;')(...Object.values(scope));
+    const picker=new Function(...Object.keys(scope),'let people=initial,peopleRead=0,routeToken=1,dirty=false,rosterPickerOwner=0;'+actual('getPeople')+actual('seedBadgeHTML')+actual('openPicker')+';return openPicker;')(...Object.values(scope));
     await picker(pickerInput);assert.equal(calls,1,'opening a picker must refresh an existing page cache');
     current=fresh;await h.$('generate').onclick();
     assert.equal(calls,2,'generation must refresh points changed while the picker was open');
@@ -180,7 +180,7 @@ async function checkLatestDrawPoints(){
   }
   for(const scenario of ['failure','closed','changed','removed','renamed']){
     const h=dialogHarness(),load=deferred(),made=[];let calls=0;
-    const picker=compilePicker({EDITOR:'operator',getPeople:async()=>++calls===1?fresh:load.promise,message(){},people:fresh,dialog:h.dialog,$:h.$,esc,nameHTML:esc,seedHTML:esc,
+    const picker=compilePicker({EDITOR:'operator',getPeople:async()=>++calls===1?fresh:load.promise,message(){},people:fresh,dialog:h.dialog,$:h.$,esc,nameHTML:esc,
       crypto:{randomUUID:()=> 'draw'},scheduleTools:createScheduleTools(),OPERATORS:new Set(),confirm:()=>true,alert(){},window:{scrollTo(){}},stamp:()=>'',editSchedule:d=>made.push(d),dirty:false});
     await picker.openPicker(pickerInput);const submit=h.$('generate'),pending=submit.onclick();await submit.onclick();assert.equal(calls,2,'double-clicking generates one fresh read');
     if(scenario==='closed')h.dialog.close();
@@ -445,7 +445,7 @@ async function checkNewScheduleTitle(){
   const people=Array.from({length:4},(_,i)=>({id:'t'+i,name:'회원'+i,type:'member',points:50,seed:'D'}));
   for(const scenario of ['valid','invalid','changed']){
     const h=dialogHarness(),made=[],read=deferred();let title='10월 25일(일) 중앙체육관 18:00',calls=0;
-    const picker=compilePicker({EDITOR:'op',dialog:h.dialog,$:h.$,esc,nameHTML:esc,seedHTML:esc,getPeople:async()=>++calls===1?people:read.promise,message(){},createScheduleInfo:()=>({read(){if(scenario==='invalid')throw Error('날짜를 선택해주세요.');return {title};}}),OPERATORS:new Set(),crypto,confirm:()=>true,alert(){},window:{scrollTo(){}},editSchedule:d=>made.push(d),scheduleTools:{generate:()=>[]},dirty:false,stamp:()=>''});
+    const picker=compilePicker({EDITOR:'op',dialog:h.dialog,$:h.$,esc,nameHTML:esc,getPeople:async()=>++calls===1?people:read.promise,message(){},createScheduleInfo:()=>({read(){if(scenario==='invalid')throw Error('날짜를 선택해주세요.');return {title};}}),OPERATORS:new Set(),crypto,confirm:()=>true,alert(){},window:{scrollTo(){}},editSchedule:d=>made.push(d),scheduleTools:{generate:()=>[]},dirty:false,stamp:()=>''});
     await picker.openPicker(null);assert.match(h.dialog.innerHTML,/id="scheduleInfo"/);assert.doesNotMatch(h.dialog.innerHTML,/id="newTitle"/);
     h.$('selectAll').onclick();const work=h.$('generate').onclick();
     if(scenario==='invalid'){await work;assert.equal(calls,1);assert.match(h.$('pickerError').textContent,/날짜/);continue;}
