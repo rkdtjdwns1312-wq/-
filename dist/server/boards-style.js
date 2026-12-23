@@ -168,6 +168,7 @@ export const css=`
 .gem-ruby .seed-badge-letter{color:#fff;background:radial-gradient(circle at 40% 30%,#e51f4d,#ac0028 82%)}
 .gem-emerald .seed-badge-letter{color:#fff;background:radial-gradient(circle at 40% 30%,#27d774,#038e43 82%)}
 .schedule-view-toggle{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-left:auto}
+@media(max-width:650px){.schedule-meta .schedule-view-toggle{width:100%;margin-left:0}}
 .schedule-meta .schedule-view-toggle .chip{font:inherit;font-size:.85rem;font-weight:700;line-height:1.5;cursor:pointer}
 .schedule-meta .schedule-view-toggle .chip[aria-pressed="true"]{background:#03ac50;border-color:#03ac50;color:#fff}
 .schedule-view-grade .player-score,.schedule-view-points .player-with-badge>.seed-badge{display:none}
