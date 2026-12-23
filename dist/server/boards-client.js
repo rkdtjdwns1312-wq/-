@@ -576,7 +576,7 @@ export function client(EDITOR,ADMIN,createScheduleTools,createLiveView,MEMBER=fa
     const aria=round+' '+court+', 현재 '+labels[state]+(next?', 누르면 '+action:'');
     return next?'<button type="button" class="match-state state-'+state+'" data-progress-key="'+key+'" data-progress-next="'+next+'" data-progress-round="'+ri+'" data-progress-match="'+mi+'" aria-label="'+aria+'" title="'+action+'">'+labels[state]+'</button>':'<span class="match-state state-'+state+'" aria-label="'+aria+'">'+labels[state]+'</span>';
   }
-  function scheduleHTML(d,editing=false,showResults=false,roster=people){
+  function scheduleHTML(d,editing=false,showResults=false,roster=people,duesNames=new Set()){
     const results=d.results||{};
     const playerBadge=(name)=>{
       if(!Array.isArray(roster))return seedBadgeHTML();
@@ -589,7 +589,7 @@ export function client(EDITOR,ADMIN,createScheduleTools,createLiveView,MEMBER=fa
     };
     const cell=(m,mi,ri,si)=>{
       const name=m[si];
-      if(!editing)return '<span class="player-with-badge"><span class="player">'+nameHTML(name)+'</span>'+playerBadge(name)+'</span>';
+      if(!editing)return '<span class="player-with-badge"><span class="player'+(duesNames.has(String(name||'').normalize('NFC').trim())?' dues-paid-name':'')+'">'+nameHTML(name)+'</span>'+playerBadge(name)+'</span>';
       let options=scheduleTools.availableNames(d,ri);
       if(m.manualEntry)options=options.filter(p=>p===name||!m.includes(p));
       const placeholder=m.manualEntry?'<option value=""'+(name?'':' selected')+'>참가자 선택</option>':'';
@@ -631,9 +631,11 @@ export function client(EDITOR,ADMIN,createScheduleTools,createLiveView,MEMBER=fa
   async function detail(id,token){
     const request=++detailRead,current=()=>request===detailRead&&token===routeToken&&!draft;
     const {data:d}=await api('/api/posts/'+encodeURIComponent(id));if(!current())return;if(typeof activeMemberContent!=='undefined')activeMemberContent=true;
-    let roster=[];
+    let roster=[],duesNames=new Set();
     if(d.kind==='schedule'){
-      try{roster=await getPeople(true);}catch(e){}
+      const [peopleResult,duesResult]=await Promise.allSettled([getPeople(true),api('/api/ledger-lists/dues')]);
+      if(peopleResult.status==='fulfilled')roster=peopleResult.value;
+      if(duesResult.status==='fulfilled')duesNames=new Set((duesResult.value?.data?.entries||[]).map(entry=>String(entry.name||'').normalize('NFC').trim()).filter(Boolean));
       if(!current())return;
     }
     let memberEditable=false;
@@ -647,7 +649,7 @@ export function client(EDITOR,ADMIN,createScheduleTools,createLiveView,MEMBER=fa
     const actions=editable?'<div class="detail-actions"><button id="editPost">수정하기</button>'+(canEmergencySubstitute?'<button id="emergencySubstitute" class="emergency-substitute">긴급교체</button>':'')+'<button id="deletePost" class="danger">삭제</button></div>':memberEditable?'<div class="detail-actions"><button id="editPost">수정하기</button></div>':((EDITOR&&d.kind==='schedule'&&d.settledAt)?'<div class="detail-actions"><button id="unsettlePost" class="danger">마감 취소</button></div>':'');
     const incompleteRounds=(d.kind==='schedule'&&!d.settledAt)?d.schedule.map((r,ri)=>({n:r.round,done:r.method==='random'||r.g.every((m,mi)=>{if(dVoid(m))return true;const v=d.results&&d.results[ri+'-'+mi];return v==='a'||v==='b';})})).filter(x=>!x.done).map(x=>x.n):[];
     const endBtn=(EDITOR&&d.kind==='schedule'&&!d.settledAt)?'<div class="end-match-wrap"><button id="endMatch" class="primary end-match">대진 마감</button></div>'+(!allScoredDone?'<div class="end-note">아직 승패를 기록하지 않은 대진이 있어요. <b>'+incompleteRounds.join(', ')+'라운드</b>의 결과를 모두 입력해야 점수를 반영하는 <b>예</b>를 누를 수 있습니다. <b>출석만 반영</b> 또는 <b>미반영마감</b>은 지금도 선택할 수 있어요.</div>':''):'';
-    app.innerHTML=crumb(d.kind)+'<article class="panel detail"><div class="bar"><div>'+(d.kind==='notice'?'<span class="post-label">공지사항</span>':'')+'<h1>'+(d.kind==='schedule'?meetingTypeBadge(d.meetingType):'')+esc(d.preTitle||d.title)+'</h1>'+((EDITOR||d.kind!=='notice')?'<p class="muted">등록 '+esc(date(d.createdAt))+(d.version>1?' · 수정 '+esc(date(d.updatedAt)):'')+'</p>':'')+(d.settledAt?'<span class="settled-badge">'+(d.settlementMode==='unscored'?'미반영마감 · 시드 미반영':d.settlementMode==='attendance'?'출석만 반영 완료':'점수 반영 완료')+'</span>':'')+'</div>'+actions+'</div>'+(d.kind==='notice'?'<div class="notice-body">'+noticeHTML(d.body)+'</div>':'<div class="schedule-meta"><span class="chip">참가 '+d.names.length+'명</span><span class="chip">'+d.courts+'코트</span><span class="chip">'+d.rounds+'라운드</span></div>'+scheduleHTML(d,false,!d.settledAt,roster)+endBtn)+'</article>';
+    app.innerHTML=crumb(d.kind)+'<article class="panel detail"><div class="bar"><div>'+(d.kind==='notice'?'<span class="post-label">공지사항</span>':'')+'<h1>'+(d.kind==='schedule'?meetingTypeBadge(d.meetingType):'')+esc(d.preTitle||d.title)+'</h1>'+((EDITOR||d.kind!=='notice')?'<p class="muted">등록 '+esc(date(d.createdAt))+(d.version>1?' · 수정 '+esc(date(d.updatedAt)):'')+'</p>':'')+(d.settledAt?'<span class="settled-badge">'+(d.settlementMode==='unscored'?'미반영마감 · 시드 미반영':d.settlementMode==='attendance'?'출석만 반영 완료':'점수 반영 완료')+'</span>':'')+'</div>'+actions+'</div>'+(d.kind==='notice'?'<div class="notice-body">'+noticeHTML(d.body)+'</div>':'<div class="schedule-meta"><span class="chip">참가 '+d.names.length+'명</span><span class="chip">'+d.courts+'코트</span><span class="chip">'+d.rounds+'라운드</span></div>'+scheduleHTML(d,false,!d.settledAt,roster,duesNames)+endBtn)+'</article>';
     if(d.kind==='schedule'&&!d.settledAt){
       app.querySelectorAll('.win-pick:not([disabled])').forEach(btn=>btn.onclick=()=>recordResult(d,btn,token));
       bindProgressControls(d,token);
