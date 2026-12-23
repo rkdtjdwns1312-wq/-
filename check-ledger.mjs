@@ -16,7 +16,7 @@ function fixture(migrate=true){
     async run(){return {meta:statement.run(...params)};},async all(){return {results:statement.all(...params)};},
     execute(){return /^\s*(SELECT|WITH)\b/i.test(sql)?{results:statement.all(...params)}:{meta:statement.run(...params)};}
   };},async batch(statements){db.exec('BEGIN');try{const out=statements.map(s=>s.execute());db.exec('COMMIT');return out;}catch(error){db.exec('ROLLBACK');throw error;}}};
-  if(migrate){db.exec(migration);db.exec(readFileSync(new URL('./drizzle/0019_ledger_lists.sql',import.meta.url),'utf8'));}
+  if(migrate){db.exec(migration);db.exec(readFileSync(new URL('./drizzle/0019_ledger_lists.sql',import.meta.url),'utf8'));db.exec(readFileSync(new URL('./drizzle/0027_dues_list.sql',import.meta.url),'utf8'));}
   // The editor fixture is generated at runtime; no production credentials exist here.
   return {db,env:{DB,EDITOR_KEY:crypto.randomUUID()},origin:'https://ledger.test',worker:rawWorker};
 }
@@ -211,7 +211,7 @@ async function unavailableChecks(){
     const schema=()=>JSON.stringify(db.prepare("SELECT name,sql FROM sqlite_master ORDER BY name").all());
     const before=schema();
     assert.equal((await call()).status,503);assert.equal((await call(write(0))).status,503);assert.equal(schema(),before,'no runtime schema fallback');
-    db.exec(migration);db.exec(readFileSync(new URL('./drizzle/0019_ledger_lists.sql',import.meta.url),'utf8'));db.exec('DELETE FROM ledger_state');
+    db.exec(migration);db.exec(readFileSync(new URL('./drizzle/0019_ledger_lists.sql',import.meta.url),'utf8'));db.exec(readFileSync(new URL('./drizzle/0027_dues_list.sql',import.meta.url),'utf8'));db.exec('DELETE FROM ledger_state');
     assert.equal((await call()).status,503);assert.equal((await call(write(0))).status,503);assert.equal(db.prepare('SELECT count(*) AS n FROM ledger_state').get().n,0,'no runtime singleton fallback');
     db.exec(migration);db.exec('DROP TABLE ledger_revisions');
     const state=db.prepare('SELECT * FROM ledger_state').get();

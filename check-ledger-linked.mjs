@@ -19,7 +19,7 @@ async function success(response){
 }
 function fixture(){
   const db=new DatabaseSync(':memory:');
-  for(const name of ['0015_member_access','0017_ledger','0019_ledger_lists'])db.exec(readFileSync(new URL('./drizzle/'+name+'.sql',import.meta.url),'utf8'));
+  for(const name of ['0015_member_access','0017_ledger','0019_ledger_lists','0027_dues_list'])db.exec(readFileSync(new URL('./drizzle/'+name+'.sql',import.meta.url),'utf8'));
   const DB={prepare(sql){const stmt=db.prepare(sql);let args=[];return {
     bind(...values){args=values;return this;},async first(){return stmt.get(...args)||null;},
     async all(){return {results:stmt.all(...args)};},async run(){return {meta:stmt.run(...args)};},
@@ -140,12 +140,27 @@ export async function runLedgerLinkedChecks(){
       const memberData=await success(await endpoint(request('/api/ledger',undefined,{cookie}),env));assert.deepEqual(memberData,data);
     }
     assert.equal(manualState(),beforeAuth);assert.equal(sourceState(),sourcesBeforeAuth);
+    const dues=listEntry({name:'회비 납부 회원',amount:27000,date:'2026-11-02'});
+    await list('dues',[dues]);
+    const duesLedger=await success(await call());
+    assert.equal(duesLedger.linkedEntries.length,data.linkedEntries.length+1);
+    assert.deepEqual(duesLedger.linkedEntries.find(row=>row.sourceKind==='dues'),{id:'linked:dues:'+dues.id,date:dues.date,description:'회비 · 회비 납부 회원',income:27000,expense:0,note:'',sourceKind:'dues',sourceId:dues.id});
+    assert.equal(totals(duesLedger).balance,totals(data).balance+27000);
+    assert.equal(manualState(),beforeAuth,'dues list changes no manual accounting rows');
+    await list('dues',[]);
+    assert.deepEqual(await success(await call()),data,'deleting dues removes only its derived income');
+    await list('dues',maximal);
+    const fullLedger=await success(await call());
+    assert.equal(fullLedger.linkedEntries.length,1500);
+    assert.deepEqual(totals(fullLedger),{income:1500e12,expense:500e12,balance:999e12});
+    assert.ok(Number.isSafeInteger(totals(fullLedger).balance));
+    await list('dues',[]);
     // A missing source table also fails closed, without recreating it.
     db.exec('DROP TABLE ledger_list_state');
     assert.equal((await call()).status,503);assert.equal((await call(write(data.version))).status,503);assert.equal((await call(lost)).status,503);
     assert.equal(manualState(),beforeAuth);
   }finally{db.close();}
-  console.log('PASS: derived ledger income for existing/add/edit/delete lists, current linked PUT/retry receipts, manual-only audit, reserved IDs, independent concurrent writes, fail-closed sources, 1500-row safe totals and member/operator permissions.');
+  console.log('PASS: derived ledger income for dues/prepaid/sponsor lists, current linked PUT/retry receipts, manual-only audit, reserved IDs, independent concurrent writes, fail-closed sources, 2000-row safe totals and member/operator permissions.');
 }
 
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)await runLedgerLinkedChecks();

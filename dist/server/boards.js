@@ -1,5 +1,6 @@
 import images from './images.js';
-import { client } from './boards-client.js';
+import { client,operatorTabTransition } from './boards-client.js';
+import {verifyOperatorSession} from './operator-session.js';
 import { css } from './boards-style.js';
 import { operatorNavHtml,operatorNavCss } from './operator-nav.js';
 import { createScheduleTools } from './schedule-tools.js';
@@ -315,7 +316,7 @@ async function createBackup(env,kind){
   return {id,at,counts:{notices,schedules,members:members.length,guests:guests.length}};
 }
 function page(editor,admin,member){
-  return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>콕끼리 · 콕하나로 우리끼리</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext y='26' font-size='26'%3E%F0%9F%8F%B8%3C/text%3E%3C/svg%3E"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Noto+Sans+KR:wght@400;500;600;700&display=swap"><style>${css}${liveCss}${operatorNavCss}${scoreHistoryCss}${ledgerCss}${ledgerListsCss}${shuttleInventoryCss}${scheduleInfoCss}</style></head><body${editor?' class="operator-layout"':''}><header><a class="brand" href="#home"><span class="brand-name">콕<span class="shuttle" aria-hidden="true">🏸</span>끼리</span><span class="tagline">콕하나로 우리끼리</span></a><span class="access">${admin?'관리자':editor?'운영진':'회원 게시판'}</span></header>${operatorNavHtml(editor)}<main><div id="message" role="status" aria-live="polite"></div><div id="app"></div></main><footer class="days-together">콕끼리 Since 2026.05.08. 우리가 함께한지 <strong id="daysTogether">-</strong>일</footer><dialog id="picker" aria-labelledby="pickerTitle"></dialog><script>(${client.toString()})(${JSON.stringify(editor).replaceAll('<','\\u003c')},${JSON.stringify(admin).replaceAll('<','\\u003c')},${createScheduleTools.toString()},${createLiveView.toString()},${Boolean(member)},${createScoreHistory.toString()},${createLedgerView.toString()},${createLedgerLists.toString()},${createShuttleInventory.toString()},${createScheduleInfo.toString()});</script></body></html>`;
+  return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>콕끼리 · 콕하나로 우리끼리</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext y='26' font-size='26'%3E%F0%9F%8F%B8%3C/text%3E%3C/svg%3E"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Noto+Sans+KR:wght@400;500;600;700&display=swap"><style>${css}${liveCss}${operatorNavCss}${scoreHistoryCss}${ledgerCss}${ledgerListsCss}${shuttleInventoryCss}${scheduleInfoCss}</style></head><body${editor?' class="operator-layout"':''}><header><a class="brand" href="#home"><span class="brand-name">콕<span class="shuttle" aria-hidden="true">🏸</span>끼리</span><span class="tagline">콕하나로 우리끼리</span></a><span class="access">${admin?'관리자':editor?'운영진':'회원 게시판'}</span></header>${operatorNavHtml(editor)}<main><div id="message" role="status" aria-live="polite"></div><div id="app"></div></main><footer class="days-together">콕끼리 Since 2026.05.08. 우리가 함께한지 <strong id="daysTogether">-</strong>일</footer><dialog id="picker" aria-labelledby="pickerTitle"></dialog><script>(${client.toString()})(${JSON.stringify(editor).replaceAll('<','\\u003c')},${JSON.stringify(admin).replaceAll('<','\\u003c')},${createScheduleTools.toString()},${createLiveView.toString()},${Boolean(member)},${createScoreHistory.toString()},${createLedgerView.toString()},${createLedgerLists.toString()},${createShuttleInventory.toString()},${createScheduleInfo.toString()},${operatorTabTransition.toString()});</script></body></html>`;
 }
 export default {async fetch(request,env){
   const url=new URL(request.url),path=url.pathname,key=env.EDITOR_KEY;
@@ -323,6 +324,10 @@ export default {async fetch(request,env){
   const admin=Boolean(adminKey)&&path==='/administrate-'+adminKey?adminKey:'';
   const editor=admin?key||'':(Boolean(key)&&path==='/operate-'+key?key:'');
   if(path==='/api/operator-login')return operatorLogin(request,env);
+  if(env.OPERATOR_TAB_SESSIONS==='enabled'&&path.startsWith('/api/')&&key&&request.headers.get('x-kokkiri-editor')===key){
+    const adminHeader=request.headers.get('x-kokkiri-admin');
+    if(adminHeader!==adminKey&&!await verifyOperatorSession(request.headers.get('x-kokkiri-operator-session'),key))return json({error:'운영진 비밀번호로 다시 입장해주세요.'},403);
+  }
   if(['/api/member-login','/api/member-logout','/api/member-session','/api/member-access/config'].includes(path))return memberAccessEndpoint(request,env);
   if(['/api/member-schedule-login','/api/member-schedule-session','/api/member-schedule-access/config'].includes(path))return memberScheduleAccessEndpoint(request,env);
   // Protect live dispatch as well as the archived schedule/ranking API below.

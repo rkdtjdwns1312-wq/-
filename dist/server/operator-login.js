@@ -1,3 +1,4 @@
+import {issueOperatorSession} from './operator-session.js';
 const reply=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store'}});
 async function digest(value){return new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value)));}
 export async function operatorLogin(request,env){
@@ -25,6 +26,6 @@ export async function operatorLogin(request,env){
     let different=0;for(let i=0;i<actual.length;i++)different|=actual[i]^expected[i];
     if(different)return reply({error:'비밀번호가 올바르지 않습니다.'},401);
     await env.DB.prepare('DELETE FROM operator_login_limits WHERE bucket=?').bind(bucket).run();
-    return reply({redirect:'/operate-'+env.EDITOR_KEY});
+    return reply({redirect:'/operate-'+env.EDITOR_KEY,session:await issueOperatorSession(env.EDITOR_KEY)});
   }catch{return reply({error:'연결하지 못했습니다. 잠시 후 다시 시도해주세요.'},503);}
 }

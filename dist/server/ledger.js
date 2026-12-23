@@ -34,28 +34,30 @@ function unpack(row){
   if(!exactKeys(payload,['openingBalance','entries'])||!validLedger(payload))throw new Error('Invalid ledger state');
   return {...payloadOf(payload),version:row.version,updatedAt:row.updated_at};
 }
-// One SQL snapshot reads manual state and BOTH source lists consistently. LEFT
+// One SQL snapshot reads manual state and all source lists consistently. LEFT
 // JOIN deliberately retains missing sources so validation fails closed (503).
 async function readLedger(db){
   const row=await db.prepare(`SELECT m.payload,m.version,m.updated_at,
     p.payload AS prepaid_payload,p.version AS prepaid_version,p.updated_at AS prepaid_updated_at,
-    s.payload AS sponsors_payload,s.version AS sponsors_version,s.updated_at AS sponsors_updated_at
+    s.payload AS sponsors_payload,s.version AS sponsors_version,s.updated_at AS sponsors_updated_at,
+    d.payload AS dues_payload,d.version AS dues_version,d.updated_at AS dues_updated_at
     FROM ledger_state m
     LEFT JOIN ledger_list_state p ON p.kind='prepaid'
     LEFT JOIN ledger_list_state s ON s.kind='sponsors'
+    LEFT JOIN ledger_list_state d ON d.kind='dues'
     WHERE m.id=1`).first();
   const manual=unpack(row);
-  const linkedEntries=['prepaid','sponsors'].flatMap(kind=>{
+  const linkedEntries=['dues','prepaid','sponsors'].flatMap(kind=>{
     const list=unpackLedgerList({payload:row[kind+'_payload'],version:row[kind+'_version'],updated_at:row[kind+'_updated_at']},kind);
     return list.entries.map(entry=>({id:'linked:'+kind+':'+entry.id,date:entry.date,
-      description:(kind==='prepaid'?'선납 회비 · ':'찬조 · ')+entry.name,
+      description:(kind==='dues'?'회비 · ':kind==='prepaid'?'선납 회비 · ':'찬조 · ')+entry.name,
       income:entry.amount,expense:0,note:'',sourceKind:kind,sourceId:entry.id}));
   });
   return withLinkedEntries(manual,linkedEntries);
 }
 function withLinkedEntries(manual,linkedEntries){
   // 500 manual + 500 per list, each <= 1e12: even the largest total/running
-  // balance is <= 1501e12, below MAX_SAFE_INTEGER, in any display sort order.
+  // balance is <= 2001e12, below MAX_SAFE_INTEGER, in any display sort order.
   let income=0,expense=0;
   for(const entry of [...manual.entries,...linkedEntries]){income+=entry.income;expense+=entry.expense;}
   if(![income,expense,manual.openingBalance+income,manual.openingBalance-expense].every(Number.isSafeInteger))throw new Error('Unsafe ledger totals');

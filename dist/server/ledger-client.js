@@ -75,19 +75,19 @@ export function createLedgerView({app,api,esc,EDITOR,isCurrent,setDirty,setSavin
     const snapshot=monthSnapshot(value);
     const rows=snapshot.rows.map((e,visibleIndex)=>{
       const balance=e.balance===null?'—':money(e.balance);
-      const linked=e.sourceKind==='prepaid'||e.sourceKind==='sponsors';
+      const linked=e.sourceKind==='dues'||e.sourceKind==='prepaid'||e.sourceKind==='sponsors';
       if(!editing||linked)return '<tr><td>'+esc(e.date)+'</td><td>'+esc(e.description)+(linked?' <small class="ledger-linked">자동연동</small>':'')+'</td><td class="ledger-income">'+(e.income?money(e.income):'—')+'</td><td class="ledger-expense">'+(e.expense?money(e.expense):'—')+'</td><td data-balance-id="'+esc(e.id)+'">'+balance+'</td><td>'+memoButton(e,false)+'</td>'+(editing?'<td><button type="button" data-linked-list="'+esc(e.sourceKind)+'">명단에서 수정</button></td>':'')+'</tr>';
       const input=(field,type,label,max='')=>'<input aria-label="'+(visibleIndex+1)+'행 '+label+'" data-id="'+esc(e.id)+'" data-field="'+field+'" type="'+type+'" '+max+' value="'+esc(e[field])+'">';
       return '<tr>'+['date','description','income','expense'].map((field,i)=>'<td>'+input(field,i===0?'date':i>1?'number':'text',['날짜','항목','수입','지출'][i],i===1?'maxlength="120"':i>1?'min="0" max="1000000000000" step="1" inputmode="numeric"':'required')+'</td>').join('')+'<td data-balance-id="'+esc(e.id)+'">'+balance+'</td><td>'+memoButton(e,true)+'</td><td><button type="button" data-delete="'+esc(e.id)+'" aria-label="'+(visibleIndex+1)+'행 삭제">삭제</button></td></tr>';
     }).join('');
-    const actions='<button type="button" id="ledgerPrepaid">선납자명단</button><button type="button" id="ledgerSponsors">찬조명단</button><button type="button" id="ledgerInventory">콕 재고 관리</button>'+(editing?'<button type="button" id="ledgerCancel">취소</button><button type="button" id="ledgerSave" class="primary">저장</button>':(EDITOR?'<button type="button" id="ledgerEdit">편집</button>':'')+'<button type="button" id="ledgerRefresh">새로고침</button>');
+    const actions='<button type="button" id="ledgerDues">회비납부자 명단</button><button type="button" id="ledgerPrepaid">선납자명단</button><button type="button" id="ledgerSponsors">찬조명단</button><button type="button" id="ledgerInventory">콕 재고 관리</button>'+(editing?'<button type="button" id="ledgerCancel">취소</button><button type="button" id="ledgerSave" class="primary">저장</button>':(EDITOR?'<button type="button" id="ledgerEdit">편집</button>':'')+'<button type="button" id="ledgerRefresh">새로고침</button>');
     const editHint=editing?'<label class="ledger-opening">장부 시작 잔액<input id="ledgerOpening" type="number" step="1" min="-1000000000000" max="1000000000000" value="'+esc(value.openingBalance)+'"></label><p class="muted">한 행에 수입 또는 지출 중 하나만 입력하세요. 날짜순으로 누계가 자동 계산되며, 같은 날짜는 입력 순서를 따릅니다. 삭제도 저장을 눌러야 반영됩니다.</p>':'';
     app.innerHTML='<a class="crumb home-return" href="#home">홈으로 가기</a><section class="panel ledger"><div class="ledger-heading"><h1>회계장부</h1><div class="ledger-actions">'+actions+'</div></div>'
-      +'<p class="muted">선납·찬조 명단의 금액은 수입과 누계에 자동 반영됩니다. 자동연동 항목은 각 명단에서 수정·삭제하며 장부에 다시 입력하지 마세요. 금액 단위: 원</p>'
+      +'<p class="muted">회비납부·선납·찬조 명단의 금액은 수입과 누계에 자동 반영됩니다. 자동연동 항목은 각 명단에서 수정·삭제하며 장부에 다시 입력하지 마세요. 금액 단위: 원</p>'
       +(EDITOR?'':'<p class="muted">회원은 조회만 가능합니다.</p>')+periodPicker(value)+'<div id="ledgerSummary">'+summary(snapshot)+'</div>'+editHint
       +'<p id="ledgerError" class="login-error" role="alert" tabindex="-1"></p><div class="ledger-scroll" tabindex="0" role="region" aria-label="회계장부 표 — 작은 화면에서는 좌우로 이동"><table class="ledger-table"><thead><tr>'+['날짜','항목','수입','지출','누계','메모',...(editing?['관리']:[])].map(h=>'<th scope="col">'+h+'</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table></div>'
       +(!snapshot.rows.length?'<p class="empty">선택한 월에 등록된 거래가 없습니다.</p>':'')+(editing?'<button type="button" id="ledgerAdd">+ 거래 추가</button>':'')
-      +'<p class="muted">'+(data.updatedAt?'마지막 저장: '+esc(new Date(data.updatedAt).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})):'수입에는 저장된 선납·찬조 명단이 포함됩니다. 운영진은 필요 시 시작 잔액과 별도 거래를 입력해주세요.')+'</p><dialog id="ledgerMemo" class="ledger-memo" aria-labelledby="ledgerMemoTitle"></dialog></section>';
+      +'<p class="muted">'+(data.updatedAt?'마지막 저장: '+esc(new Date(data.updatedAt).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})):'수입에는 저장된 회비납부·선납·찬조 명단이 포함됩니다. 운영진은 필요 시 시작 잔액과 별도 거래를 입력해주세요.')+'</p><dialog id="ledgerMemo" class="ledger-memo" aria-labelledby="ledgerMemoTitle"></dialog></section>';
     app.onpointerdown=event=>{blurToAction=Boolean(event.target.closest?.('button,a,[role="button"]'));};
     for(const part of ['year','month']){
       const attribute='data-ledger-'+part;
@@ -100,7 +100,7 @@ export function createLedgerView({app,api,esc,EDITOR,isCurrent,setDirty,setSavin
     }
     app.querySelectorAll('[data-memo]').forEach(el=>el.onclick=()=>openMemo(el.dataset.memo));
     app.querySelectorAll('[data-linked-list]').forEach(el=>el.onclick=()=>openList(el.dataset.linkedList));
-    $('ledgerPrepaid').onclick=()=>openList('prepaid');$('ledgerSponsors').onclick=()=>openList('sponsors');$('ledgerInventory').onclick=openInventory;
+    $('ledgerDues').onclick=()=>openList('dues');$('ledgerPrepaid').onclick=()=>openList('prepaid');$('ledgerSponsors').onclick=()=>openList('sponsors');$('ledgerInventory').onclick=openInventory;
     if(editing){
       $('ledgerCancel').onclick=()=>{if(busy)return;if(!confirm('편집 내용을 취소할까요?'))return;draft=null;pending=null;setDirty(false);render();};
       $('ledgerSave').onclick=save;

@@ -68,6 +68,12 @@ export async function runLedgerListsUIChecks(){
     assert.match(ledgerListsCss,/\.ledger-list-error:empty\{display:none\}/,'empty error message is hidden');
   }
   {
+    const h=harness();await h.open('dues');
+    assert.equal(h.calls[0].path,'/api/ledger-lists/dues');
+    assert.ok(h.app.innerHTML.includes('회비납부자 명단')&&h.app.innerHTML.includes('총 30,000원'));
+    assert.ok(!h.app.innerHTML.includes('<th scope="col">유효기한</th>'),'ordinary dues have no prepaid expiry');
+  }
+  {
     const h=harness();await h.open();await h.app.querySelector('#listEdit').dispatch('click');
     assert.ok(h.app.innerHTML.includes('유효기한')&&h.app.innerHTML.includes('class="list-expiry"'),'prepaid list shows the expiry column beside its date');
     assert.ok(h.app.innerHTML.includes('ledger-list-table editing'),'edit mode marks the table for its wider layout');

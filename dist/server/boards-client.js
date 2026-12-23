@@ -12,7 +12,23 @@ export function createMemberAccess(EDITOR,initialMember=false){
 
 export function memberMenuLabel(member){return member?'회원 로그아웃':'회원권한';}
 
-export function client(EDITOR,ADMIN,createScheduleTools,createLiveView,MEMBER=false,createScoreHistory,createLedgerView,createLedgerLists,createShuttleInventory,createScheduleInfo){
+export function operatorTabTransition(grant,navType){
+  return grant==='entry'&&navType==='navigate'||grant==='active'&&navType==='reload'?'active':null;
+}
+export function client(EDITOR,ADMIN,createScheduleTools,createLiveView,MEMBER=false,createScoreHistory,createLedgerView,createLedgerLists,createShuttleInventory,createScheduleInfo,tabTransition){
+  // An operator URL opened in another tab starts as the member page. A grant
+  // belongs to this tab only: the login navigation consumes "entry", while a
+  // reload of the same tab keeps "active". Member cookies are untouched.
+  if(EDITOR&&!ADMIN&&typeof window.sessionStorage!=='undefined'){
+    const tabKey='kokkiri-operator-tab',sessionKey='kokkiri-operator-session',grant=window.sessionStorage.getItem(tabKey);
+    const navType=window.performance?.getEntriesByType?.('navigation')?.[0]?.type||'navigate';
+    if(window.sessionStorage.getItem(sessionKey)&&tabTransition(grant,navType)==='active')window.sessionStorage.setItem(tabKey,'active');
+    else{
+      window.sessionStorage.removeItem(tabKey);window.sessionStorage.removeItem(sessionKey);
+      location.replace('/'+(location.hash||'#home'));
+      return;
+    }
+  }
   const scheduleTools=createScheduleTools();
   const memberOnlyHash=hash=>hash==='#notice'||hash==='#schedule'||hash==='#live'||hash==='#seed'||hash==='#ledger';
   const memberMenuLabel=member=>member?'회원 로그아웃':'회원권한';
@@ -40,6 +56,11 @@ export function client(EDITOR,ADMIN,createScheduleTools,createLiveView,MEMBER=fa
         const result=await api(endpoint,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({password:password.value})});
         if(!active())return;
         if(!redirectRe.test(result.redirect||''))throw Error('주소를 확인하지 못했습니다.');
+        if(endpoint==='/api/operator-login'){
+          if(typeof result.session!=='string'||!result.session)throw Error('운영진 인증을 확인하지 못했습니다.');
+          window.sessionStorage.setItem('kokkiri-operator-session',result.session);
+          window.sessionStorage.setItem('kokkiri-operator-tab','entry');
+        }
         location.assign(result.redirect);
       }catch(error){if(active()){errorOutput.textContent=error.message;password.focus();password.select();}}
       finally{if(active()){submit.disabled=false;submit.textContent=goLabel;}}
@@ -196,7 +217,7 @@ export function client(EDITOR,ADMIN,createScheduleTools,createLiveView,MEMBER=fa
     const authEpoch=memberAuthEpoch,requestRoute=routeToken,requestHash=location.hash;
     const target=new URL(path,location.href),sameApi=target.origin===location.origin&&target.pathname.startsWith('/api/');
     const next={...(options||{})};
-    if(EDITOR&&sameApi){const headers=new Headers(next.headers||{});headers.set('x-kokkiri-editor',EDITOR);next.headers=headers;}
+    if(EDITOR&&sameApi){const headers=new Headers(next.headers||{});headers.set('x-kokkiri-editor',EDITOR);if(typeof ADMIN!=='undefined'&&ADMIN)headers.set('x-kokkiri-admin',ADMIN);else if(typeof window!=='undefined'&&window.sessionStorage?.getItem('kokkiri-operator-session'))headers.set('x-kokkiri-operator-session',window.sessionStorage.getItem('kokkiri-operator-session'));next.headers=headers;}
     const r=await fetch(path,next);let x;try{x=await r.json();}catch{throw Error('응답을 확인하지 못했습니다. 다시 시도해주세요.');}
     if(!r.ok){const error=Error(x.error||'요청에 실패했습니다.');error.status=r.status;error.code=x&&x.code;if(error.code==='MEMBERS_ONLY'&&authEpoch===memberAuthEpoch){const ownsCurrentRoute=requestRoute===routeToken&&requestHash===location.hash,currentHash=ownsCurrentRoute?requestHash:location.hash,directPrivateDetail=ownsCurrentRoute&&requestHash.startsWith('#post/')&&/^\/api\/posts\/[a-zA-Z0-9-]{1,80}$/.test(target.pathname),currentPrivate=activeMemberContent||memberOnlyHash(currentHash)||directPrivateDetail;if(currentPrivate)pendingMemberTarget=currentHash||'#home';invalidateMemberAccess();if(currentPrivate){showMemberGate();error.memberOnly=true;}else renderCurrentPublicRoute();}throw error;}
     return x;

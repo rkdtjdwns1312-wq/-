@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 import { operatorNavCss,operatorNavHtml } from './dist/server/operator-nav.js';
+import {operatorTabTransition} from './dist/server/boards-client.js';
 
 const expected=[['#home','홈'],['#notice','공지사항'],['#schedule','대진표'],['#live','실시간대진'],['#seed','시드현황']];
 
@@ -12,6 +13,9 @@ function staticAnchors(html){
 }
 
 export function runOperatorNavChecks(){
+  assert.equal(operatorTabTransition('entry','navigate'),'active','successful login may enter this tab once');
+  assert.equal(operatorTabTransition('active','reload'),'active','same-tab refresh retains operator state');
+  for(const grant of [null,'','active','entry'])for(const navType of ['navigate','back_forward'])if(!(grant==='entry'&&navType==='navigate'))assert.equal(operatorTabTransition(grant,navType),null,'new tab and copied grants open without operator access');
   for(const publicValue of [undefined,null,false,0,''])assert.equal(operatorNavHtml(publicValue),'','public pages have no operator navigation');
 
   const editor='operator-session-value-that-must-not-render';

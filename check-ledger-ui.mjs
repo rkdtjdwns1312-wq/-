@@ -65,8 +65,8 @@ async function ledgerListNavigationChecks(){
   };
   const view=createLedgerView({app,api,esc,EDITOR:'operator-key',isCurrent:key=>key===activeToken,setDirty:value=>dirty.push(value),setSaving:value=>saving.push(value),message:(...args)=>messages.push(args),createLedgerLists:options=>{listOptions=options;return {open:async()=>{}};}});
   await view.open(1);
-  const html=app.innerHTML;assert.ok(html.indexOf('id="ledgerPrepaid"')<html.indexOf('id="ledgerSponsors"'),'ledger header places prepaid before sponsor list button');
-  await app.querySelector('#ledgerPrepaid').dispatch('click');assert.ok(listOptions,'ledger view creates the list factory');
+  const html=app.innerHTML;assert.ok(html.indexOf('id="ledgerDues"')<html.indexOf('id="ledgerPrepaid"')&&html.indexOf('id="ledgerPrepaid"')<html.indexOf('id="ledgerSponsors"'),'ledger header places dues left of prepaid and sponsor');
+  await app.querySelector('#ledgerDues').dispatch('click');assert.ok(listOptions,'ledger view creates the list factory');
   const pendingBack=listOptions.onBack();
   activeToken=2;await view.open(2);await app.querySelector('#ledgerEdit').dispatch('click');
   const description=app.querySelector('[data-field="description"]');assert.ok(description,'new ledger view entered edit mode');

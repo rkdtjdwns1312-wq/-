@@ -57,7 +57,7 @@ async function authenticationChecks(integratedWorker){
     assert.equal((await memberAccessEndpoint(new Request(origin+'/api/member-access/config',{method:'POST',headers,body:JSON.stringify({version:0,password})}),env)).status,200);
     const login=await memberAccessEndpoint(new Request(origin+'/api/member-login',{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify({password})}),env);
     assert.equal(login.status,200);const cookie=login.headers.get('set-cookie').split(';')[0];
-    for(const kind of ['prepaid','sponsors']){
+    for(const kind of ['dues','prepaid','sponsors']){
       // Authentication boundaries must bypass check-login's automatic member
       // cookie wrapper; exercise that supplied worker separately below.
       for(const worker of [localWorker,rawWorker]){
@@ -91,14 +91,21 @@ async function authenticationChecks(integratedWorker){
 // Optional {worker,env,origin,db} is the existing check-login SQLite fixture.
 // Standalone also exercises the real Worker router; no production requests.
 export async function runLedgerListChecks(options){
-  const owned=!options,{worker,env,origin,db}=options||fixture(),call=caller(worker,env,origin),sponsor=caller(worker,env,origin,'sponsors');
+  const owned=!options,{worker,env,origin,db}=options||fixture(),call=caller(worker,env,origin),sponsor=caller(worker,env,origin,'sponsors'),dues=caller(worker,env,origin,'dues');
   const revisions=kind=>db.prepare('SELECT * FROM ledger_list_revisions WHERE kind=? ORDER BY version').all(kind);
   const unrelated=()=>JSON.stringify(db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('ledger_state','ledger_revisions','board_posts','ranking_members','guests','ranking_settlements','ranking_events','guest_events','people_changes','score_point_history','live_courts_state') ORDER BY name").all().map(({name})=>[name,db.prepare('SELECT * FROM '+name).all()]));
   const untouched=unrelated();
   try{
     await renderedPageChecks(env,origin);
     const initial={entries:[],version:0,updatedAt:null};
-    assert.deepEqual(await success(await call()),initial);assert.deepEqual(await success(await sponsor()),initial);
+    assert.deepEqual(await success(await call()),initial);assert.deepEqual(await success(await sponsor()),initial);assert.deepEqual(await success(await dues()),initial);
+    const duesEntry=entry({name:'정기 회비',amount:25000});
+    const duesWrite=write(0,{entries:[duesEntry]});
+    const duesSaved=await success(await dues(duesWrite));
+    assert.equal(duesSaved.entries[0].amount,25000);assert.equal(duesSaved.version,1);
+    assert.deepEqual(await success(await dues(duesWrite)),duesSaved,'dues retry is durable');
+    assert.deepEqual(await success(await call()),initial,'dues never change prepaid');
+    assert.deepEqual(await success(await sponsor()),initial,'dues never change sponsors');
     const beforeRead=snapshot(db);await success(await call());assert.equal(snapshot(db),beforeRead);
     const original=write(0,{entries:[entry({name:'  첫 회원  '}),entry({date:'2000-02-29'}),entry({date:'0001-01-01',amount:1})]});
     const normalized=original.entries.map(e=>({...e,name:e.name.trim(),expiresAt:'2027-05-01'}));
@@ -213,6 +220,7 @@ export async function runLedgerListChecks(options){
     const beforeMigration=snapshot(db);db.exec(migration);assert.equal(snapshot(db),beforeMigration,'migration replay preserves lists/audit');
     const emptied=await success(await call(write(current.version)));assert.deepEqual(emptied.entries,[]);assert.deepEqual(JSON.parse(revisions('prepaid').at(-1).previous_snapshot),current);
     assert.deepEqual(await success(await sponsor()),sponsorCurrent);
+    assert.deepEqual(await success(await dues()),duesSaved,'other lists never change dues');
     assert.equal(unrelated(),untouched,'lists never write manual accounting storage, seed scores, people, notices or games');
     await authenticationChecks(worker);await unavailableChecks();
   }finally{if(owned)db.close();}

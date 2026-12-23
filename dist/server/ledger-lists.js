@@ -2,7 +2,7 @@ import { requireMember } from './member-access.js';
 
 const MAX_BYTES=256*1024,MAX_ENTRIES=500,MAX_AMOUNT=1e12;
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const kinds=new Set(['prepaid','sponsors']);
+const kinds=new Set(['dues','prepaid','sponsors']);
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store'}});
 const conflict=()=>json({error:'명단이 변경되었거나 이미 사용한 저장 번호입니다. 최신 내용을 확인해주세요.',conflict:true},409);
 const unavailable=()=>json({error:'명단을 불러오거나 저장하지 못했습니다. 잠시 후 다시 시도해주세요.'},503);
