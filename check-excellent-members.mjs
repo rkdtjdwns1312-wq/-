@@ -54,11 +54,11 @@ export async function runExcellentMemberChecks(){
   {
     const h=seedsHarness({duesEntries:[{name:' 가나다 '},{name:'찬조게스트'}],rankings:[ranking('가나다'),ranking('다른회원')],guests:[guest('guest-1','찬조게스트')]});
     await h.view.seeds(h.view.routeToken());
-    assert.match(h.app.querySelector('#seedList').innerHTML,/class="score-history-open dues-paid-name"[^>]*>가나다<\/button>/,'paid member name receives the stronger style');
+    assert.match(h.app.querySelector('#seedList').innerHTML,/class="score-history-open"[^>]*>가나다<\/button>/,'dues payer name uses the ordinary member style');
     assert.match(h.app.querySelector('#seedList').innerHTML,/class="score-history-open"[^>]*>다른회원<\/button>/,'unmatched member name stays normal');
     await h.app.querySelector('#seedGuests').onclick();
-    assert.match(h.app.querySelector('#seedList').innerHTML,/class="score-history-open dues-paid-name"[^>]*>찬조게스트<\/button>/,'a matching guest name is highlighted too');
-    assert.ok(h.calls.some(call=>call.path==='/api/ledger-lists/dues'));
+    assert.match(h.app.querySelector('#seedList').innerHTML,/class="score-history-open"[^>]*>찬조게스트<\/button>/,'dues payer guest name uses the ordinary style');
+    assert.ok(!h.calls.some(call=>call.path==='/api/ledger-lists/dues'),'rankings no longer load dues just to style names');
   }
   {
     const listNames=names([{data:{entries:[{name:'  Cafe\u0301  '},{name:'Café'},{name:'가나다'},{name:'가나다'}]}},{data:{entries:[{name:'게스트이름'}]}}]);

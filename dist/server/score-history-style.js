@@ -3,7 +3,6 @@ dialog:has(.score-history-dialog){width:min(720px,calc(100vw - 28px));max-width:
 .score-history-dialog .dialog-head{margin-bottom:4px}
 .score-history-open{appearance:none;padding:0;border:0;background:transparent;color:inherit;font:inherit;font-weight:700;cursor:pointer;text-align:left}
 .score-history-open:hover,.score-history-open:focus{text-decoration:underline;color:#176337}
-.dues-paid-name,.score-history-open.dues-paid-name:hover,.score-history-open.dues-paid-name:focus{color:#30343b;font-family:'Noto Sans KR','Malgun Gothic',sans-serif;font-weight:800;letter-spacing:-.015em;-webkit-text-stroke:.12px currentColor;text-shadow:0 1px 2px rgba(38,40,45,.22),0 0 1px rgba(38,40,45,.12)}
 .score-history-summary{margin:0 0 10px;color:#4f6759;font-size:.9rem}
 .score-history-scroll{overflow-x:auto;overscroll-behavior-x:contain;border:1px solid #dcece1;border-radius:12px;background:#fbfffc;scroll-snap-type:x mandatory}
 .score-history-track{display:flex;align-items:stretch}.score-history-segment{flex:0 0 100%;width:100%;min-width:0;scroll-snap-align:start;padding:10px;box-sizing:border-box}.score-history-segment h3{margin:0 0 5px;font-size:.9rem;color:#245c39}

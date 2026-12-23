@@ -190,7 +190,7 @@ export function client(EDITOR,ADMIN,createScheduleTools,createLiveView,MEMBER=fa
     closeList();
     return parts.join('');
   }
-  let people=[],peopleRead=0,draft=null,editRoster=people,dirty=false,routeToken=0,detailRead=0,saving=false,lastHash=location.hash||'#home',viewRound=1,pollTimer=null,recordingResult=false,ending=false,unsettling=false,emergencySubstituteOpening=false,pendingMemberTarget='',activeMemberContent=false,memberSessionRead=0,memberAuthEpoch=0,memberLoginPending=false,memberLoginPendingOwner=0;
+  let people=[],peopleRead=0,draft=null,editRoster=people,dirty=false,routeToken=0,detailRead=0,saving=false,lastHash=location.hash||'#home',viewRound=1,scheduleViewMode='grade',pollTimer=null,recordingResult=false,ending=false,unsettling=false,emergencySubstituteOpening=false,pendingMemberTarget='',activeMemberContent=false,memberSessionRead=0,memberAuthEpoch=0,memberLoginPending=false,memberLoginPendingOwner=0;
   let liveView=null,historyView=null;
   const stopPoll=()=>{if(pollTimer){clearInterval(pollTimer);pollTimer=null;}liveView?.stop();historyView?.stop();};
   function renderPublicHome(){
@@ -578,20 +578,26 @@ export function client(EDITOR,ADMIN,createScheduleTools,createLiveView,MEMBER=fa
     const aria=round+' '+court+', 현재 '+labels[state]+(next?', 누르면 '+action:'');
     return next?'<button type="button" class="match-state state-'+state+'" data-progress-key="'+key+'" data-progress-next="'+next+'" data-progress-round="'+ri+'" data-progress-match="'+mi+'" aria-label="'+aria+'" title="'+action+'">'+labels[state]+'</button>':'<span class="match-state state-'+state+'" aria-label="'+aria+'">'+labels[state]+'</span>';
   }
-  function scheduleHTML(d,editing=false,showResults=false,roster=people,duesNames=new Set()){
+  function scheduleHTML(d,editing=false,showResults=false,roster=people){
     const results=d.results||{};
-    const playerBadge=(name)=>{
-      if(!Array.isArray(roster))return seedBadgeHTML();
+    const playerInfo=(name)=>{
+      if(!Array.isArray(roster))return null;
       const index=(d.names||[]).indexOf(name),hasIds=Array.isArray(d.participantIds);
       const id=hasIds?d.participantIds?.[index]:null;
       const found=hasIds
         ? (id?roster.filter(p=>p&&p.id===id):[])
         : roster.filter(p=>p&&p.name===name);
-      return seedBadgeHTML(found.length===1&&!found[0].adhoc?found[0].seed:undefined);
+      return found.length===1&&!found[0].adhoc?found[0]:null;
+    };
+    const playerBadge=name=>seedBadgeHTML(playerInfo(name)?.seed);
+    const playerScore=person=>{
+      const value=person?.points;
+      const points=(typeof value==='number'||typeof value==='string'&&value.trim()!=='')?Number(value):NaN;
+      return '<span class="player-score">'+(Number.isFinite(points)?points.toLocaleString('ko-KR')+'점':'점수 미정')+'</span>';
     };
     const cell=(m,mi,ri,si)=>{
       const name=m[si];
-      if(!editing)return '<span class="player-with-badge"><span class="player'+(duesNames.has(String(name||'').normalize('NFC').trim())?' dues-paid-name':'')+'">'+nameHTML(name)+'</span>'+playerBadge(name)+'</span>';
+      if(!editing){const person=playerInfo(name);return '<span class="player-with-badge"><span class="player">'+nameHTML(name)+'</span>'+seedBadgeHTML(person?.seed)+playerScore(person)+'</span>';}
       let options=scheduleTools.availableNames(d,ri);
       if(m.manualEntry)options=options.filter(p=>p===name||!m.includes(p));
       const placeholder=m.manualEntry?'<option value=""'+(name?'':' selected')+'>참가자 선택</option>':'';
@@ -633,11 +639,9 @@ export function client(EDITOR,ADMIN,createScheduleTools,createLiveView,MEMBER=fa
   async function detail(id,token){
     const request=++detailRead,current=()=>request===detailRead&&token===routeToken&&!draft;
     const {data:d}=await api('/api/posts/'+encodeURIComponent(id));if(!current())return;if(typeof activeMemberContent!=='undefined')activeMemberContent=true;
-    let roster=[],duesNames=new Set();
+    let roster=[];
     if(d.kind==='schedule'){
-      const [peopleResult,duesResult]=await Promise.allSettled([getPeople(true),api('/api/ledger-lists/dues')]);
-      if(peopleResult.status==='fulfilled')roster=peopleResult.value;
-      if(duesResult.status==='fulfilled')duesNames=new Set((duesResult.value?.data?.entries||[]).map(entry=>String(entry.name||'').normalize('NFC').trim()).filter(Boolean));
+      try{roster=await getPeople(true);}catch(e){}
       if(!current())return;
     }
     let memberEditable=false;
@@ -651,7 +655,9 @@ export function client(EDITOR,ADMIN,createScheduleTools,createLiveView,MEMBER=fa
     const actions=editable?'<div class="detail-actions"><button id="editPost">수정하기</button>'+(canEmergencySubstitute?'<button id="emergencySubstitute" class="emergency-substitute">긴급교체</button>':'')+'<button id="deletePost" class="danger">삭제</button></div>':memberEditable?'<div class="detail-actions"><button id="editPost">수정하기</button></div>':((EDITOR&&d.kind==='schedule'&&d.settledAt)?'<div class="detail-actions"><button id="unsettlePost" class="danger">마감 취소</button></div>':'');
     const incompleteRounds=(d.kind==='schedule'&&!d.settledAt)?d.schedule.map((r,ri)=>({n:r.round,done:r.method==='random'||r.g.every((m,mi)=>{if(dVoid(m))return true;const v=d.results&&d.results[ri+'-'+mi];return v==='a'||v==='b';})})).filter(x=>!x.done).map(x=>x.n):[];
     const endBtn=(EDITOR&&d.kind==='schedule'&&!d.settledAt)?'<div class="end-match-wrap"><button id="endMatch" class="primary end-match">대진 마감</button></div>'+(!allScoredDone?'<div class="end-note">아직 승패를 기록하지 않은 대진이 있어요. <b>'+incompleteRounds.join(', ')+'라운드</b>의 결과를 모두 입력해야 점수를 반영하는 <b>예</b>를 누를 수 있습니다. <b>출석만 반영</b> 또는 <b>미반영마감</b>은 지금도 선택할 수 있어요.</div>':''):'';
-    app.innerHTML=crumb(d.kind)+'<article class="panel detail"><div class="bar"><div>'+(d.kind==='notice'?'<span class="post-label">공지사항</span>':'')+'<h1>'+(d.kind==='schedule'?meetingTypeBadge(d.meetingType):'')+esc(d.preTitle||d.title)+'</h1>'+((EDITOR||d.kind!=='notice')?'<p class="muted">등록 '+esc(date(d.createdAt))+(d.version>1?' · 수정 '+esc(date(d.updatedAt)):'')+'</p>':'')+(d.settledAt?'<span class="settled-badge">'+(d.settlementMode==='unscored'?'미반영마감 · 시드 미반영':d.settlementMode==='attendance'?'출석만 반영 완료':'점수 반영 완료')+'</span>':'')+'</div>'+actions+'</div>'+(d.kind==='notice'?'<div class="notice-body">'+noticeHTML(d.body)+'</div>':'<div class="schedule-meta"><span class="chip">참가 '+d.names.length+'명</span><span class="chip">'+d.courts+'코트</span><span class="chip">'+d.rounds+'라운드</span></div>'+scheduleHTML(d,false,!d.settledAt,roster,duesNames)+endBtn)+'</article>';
+    const scheduleMeta='<div class="schedule-meta"><span class="chip">참가 '+d.names?.length+'명</span><span class="chip">'+d.courts+'코트</span><span class="chip">'+d.rounds+'라운드</span><div id="scheduleViewToggle" class="schedule-view-toggle" role="group" aria-label="대진 선수 표시"><button type="button" class="chip" data-schedule-view="grade" aria-pressed="'+(scheduleViewMode==='grade')+'">등급으로 보기</button><button type="button" class="chip" data-schedule-view="points" aria-pressed="'+(scheduleViewMode==='points')+'">점수로 보기</button></div></div>';
+    app.innerHTML=crumb(d.kind)+'<article class="panel detail'+(d.kind==='schedule'?' schedule-view-'+scheduleViewMode:'')+'"><div class="bar"><div>'+(d.kind==='notice'?'<span class="post-label">공지사항</span>':'')+'<h1>'+(d.kind==='schedule'?meetingTypeBadge(d.meetingType):'')+esc(d.preTitle||d.title)+'</h1>'+((EDITOR||d.kind!=='notice')?'<p class="muted">등록 '+esc(date(d.createdAt))+(d.version>1?' · 수정 '+esc(date(d.updatedAt)):'')+'</p>':'')+(d.settledAt?'<span class="settled-badge">'+(d.settlementMode==='unscored'?'미반영마감 · 시드 미반영':d.settlementMode==='attendance'?'출석만 반영 완료':'점수 반영 완료')+'</span>':'')+'</div>'+actions+'</div>'+(d.kind==='notice'?'<div class="notice-body">'+noticeHTML(d.body)+'</div>':scheduleMeta+scheduleHTML(d,false,!d.settledAt,roster)+endBtn)+'</article>';
+    const toggle=$('scheduleViewToggle');if(toggle)toggle.onclick=e=>{const button=e.target.closest('[data-schedule-view]');if(!button)return;const next=button.dataset.scheduleView;if(!['grade','points'].includes(next))return;scheduleViewMode=next;const article=app.querySelector('article.detail');article?.classList.toggle('schedule-view-grade',next==='grade');article?.classList.toggle('schedule-view-points',next==='points');toggle.querySelectorAll('[data-schedule-view]').forEach(item=>item.setAttribute('aria-pressed',String(item===button)));};
     if(d.kind==='schedule'&&!d.settledAt){
       app.querySelectorAll('.win-pick:not([disabled])').forEach(btn=>btn.onclick=()=>recordResult(d,btn,token));
       bindProgressControls(d,token);
@@ -987,11 +993,11 @@ export function client(EDITOR,ADMIN,createScheduleTools,createLiveView,MEMBER=fa
   function excellentMemberBadge(name,names){return names.has(String(name||'').normalize('NFC').trim())?'<span class="excellent-member-badge" title="유효기한 내 선납 또는 찬조 회원" aria-label="우수회원">우수회원</span>':'';}
   async function seeds(token){
     if(typeof activeMemberContent!=='undefined')activeMemberContent=true;
-    let type='member',editing=false,excellentNames=new Set(),duesNames=new Set(),excellentUnavailable=false,attendanceYear='';const checked=new Set();
+    let type='member',editing=false,excellentNames=new Set(),excellentUnavailable=false,attendanceYear='';const checked=new Set();
     async function load(){
       await getPeople(true);
-      const [rd,lists,dues]=await Promise.all([api('/api/rankings'),Promise.all([api('/api/ledger-lists/prepaid'),api('/api/ledger-lists/sponsors')]).catch(e=>{if(e.memberOnly)throw e;return null;}),api('/api/ledger-lists/dues').catch(e=>{if(e.memberOnly)throw e;return null;})]);
-      if(token!==routeToken)return null;excellentUnavailable=lists===null;excellentNames=excellentMemberNames(lists||[],rd.today);duesNames=new Set((dues?.data?.entries||[]).map(entry=>String(entry.name||'').normalize('NFC').trim()).filter(Boolean));return rd;
+      const [rd,lists]=await Promise.all([api('/api/rankings'),Promise.all([api('/api/ledger-lists/prepaid'),api('/api/ledger-lists/sponsors')]).catch(e=>{if(e.memberOnly)throw e;return null;})]);
+      if(token!==routeToken)return null;excellentUnavailable=lists===null;excellentNames=excellentMemberNames(lists||[],rd.today);return rd;
     }
     let rankingData=await load();if(!rankingData)return;let ranking=rankingData.items;syncOperators(ranking);
     const isExcellent=name=>excellentNames.has(String(name||'').normalize('NFC').trim());
@@ -1094,14 +1100,14 @@ export function client(EDITOR,ADMIN,createScheduleTools,createLiveView,MEMBER=fa
       if(type==='member'){
         const list=ranking.filter(row=>row.name.includes(term));$('seedCount').textContent='회원 '+list.length+'명';
         const opBtn=row=>ADMIN?'<button type="button" class="op-toggle'+(row.is_operator?' on':'')+'" data-mid="'+esc(row.member_id)+'" data-on="'+(row.is_operator?1:0)+'">'+(row.is_operator?'운영진 해제':'운영진 임명')+'</button>':'';
-        const rows=list.map(row=>'<tr>'+cb(row.member_id)+'<td>'+row.rank+'</td><td>'+movement(row)+'</td><td><button type="button" class="score-history-open'+(duesNames.has(String(row.name||'').normalize('NFC').trim())?' dues-paid-name':'')+'" data-score-history-type="member" data-score-history-id="'+esc(row.member_id)+'" aria-label="'+esc(row.name)+' 점수 변화 보기">'+nameHTML(row.name)+'</button>'+crown(row.name)+excellentMemberBadge(row.name,excellentNames)+ghostMemberBadge(row)+opBtn(row)+manageButtons('member',row.member_id,row.edit_version)+'</td><td>'+seedBadgeHTML(row.seed)+'</td><td><span class="pts-cell">'+row.points+'</span>'+pointsMove(row)+'</td><td>'+row.attendance+'</td><td>'+row.wins+'</td><td>'+row.losses+'</td><td>'+attendanceButton(row)+'</td></tr>').join('');
+        const rows=list.map(row=>'<tr>'+cb(row.member_id)+'<td>'+row.rank+'</td><td>'+movement(row)+'</td><td><button type="button" class="score-history-open" data-score-history-type="member" data-score-history-id="'+esc(row.member_id)+'" aria-label="'+esc(row.name)+' 점수 변화 보기">'+nameHTML(row.name)+'</button>'+crown(row.name)+excellentMemberBadge(row.name,excellentNames)+ghostMemberBadge(row)+opBtn(row)+manageButtons('member',row.member_id,row.edit_version)+'</td><td>'+seedBadgeHTML(row.seed)+'</td><td><span class="pts-cell">'+row.points+'</span>'+pointsMove(row)+'</td><td>'+row.attendance+'</td><td>'+row.wins+'</td><td>'+row.losses+'</td><td>'+attendanceButton(row)+'</td></tr>').join('');
         $('seedList').innerHTML=rows?'<div class="panel ranking-table-wrap"><table class="ranking-table"><thead><tr>'+cbHead+'<th>순위</th><th>변동</th><th>회원</th><th>시드 등급</th><th>점수</th><th>출석</th><th>승</th><th>패</th><th scope="col"><span class="attendance-column-heading">누적출석 '+attendanceYearPicker('seedAttendanceYear')+'</span></th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<p>검색 결과가 없습니다.</p>';
         const picker=$('seedAttendanceYear');
         if(picker)picker.onchange=()=>setAttendanceYear(picker.value);
       }else{
         const ranked=people.filter(p=>p.type==='guest'&&!p.adhoc).map((p,i)=>({...p,i})).sort((a,b)=>{const ap=Number(a.points)||0,bp=Number(b.points)||0;if(bp!==ap)return bp-ap;if(ap===20){const ag= a.floor_protected_at?1:0,bg=b.floor_protected_at?1:0;if(ag!==bg)return ag-bg;if(ag)return String(a.floor_protected_at).localeCompare(String(b.floor_protected_at));}return a.i-b.i;}).map((p,idx)=>({...p,rank:idx+1}));
         const list=ranked.filter(p=>p.name.includes(term));$('seedCount').textContent='게스트 '+list.length+'명';
-        const rows=list.map(p=>'<tr>'+cb(p.id)+'<td>'+p.rank+'</td><td>'+movement(p)+'</td><td><button type="button" class="score-history-open'+(duesNames.has(String(p.name||'').normalize('NFC').trim())?' dues-paid-name':'')+'" data-score-history-type="guest" data-score-history-id="'+esc(p.id)+'" aria-label="'+esc(p.name)+' 점수 변화 보기">'+nameHTML(p.name)+'</button>'+excellentMemberBadge(p.name,excellentNames)+manageButtons('guest',p.id,p.edit_version)+'</td><td>'+seedBadgeHTML(p.seed)+'</td><td><span class="pts-cell">'+(typeof p.points==='number'?p.points:'-')+'</span>'+pointsMove(p)+'</td><td>'+(p.attendance??0)+'</td><td>'+(p.wins??0)+'</td><td>'+(p.losses??0)+'</td></tr>').join('');
+        const rows=list.map(p=>'<tr>'+cb(p.id)+'<td>'+p.rank+'</td><td>'+movement(p)+'</td><td><button type="button" class="score-history-open" data-score-history-type="guest" data-score-history-id="'+esc(p.id)+'" aria-label="'+esc(p.name)+' 점수 변화 보기">'+nameHTML(p.name)+'</button>'+excellentMemberBadge(p.name,excellentNames)+manageButtons('guest',p.id,p.edit_version)+'</td><td>'+seedBadgeHTML(p.seed)+'</td><td><span class="pts-cell">'+(typeof p.points==='number'?p.points:'-')+'</span>'+pointsMove(p)+'</td><td>'+(p.attendance??0)+'</td><td>'+(p.wins??0)+'</td><td>'+(p.losses??0)+'</td></tr>').join('');
         $('seedList').innerHTML=rows?'<p class="seed-note">게스트의 시드 등급은 회원 점수표에 대입한 예상 순위를 기준으로 합니다. 회원과 점수가 같으면 동점 회원 뒤에 놓습니다.</p><div class="panel ranking-table-wrap"><table class="ranking-table"><thead><tr>'+cbHead+'<th>순위</th><th>변동</th><th>게스트</th><th>예상 시드 등급</th><th>점수</th><th>출석</th><th>승</th><th>패</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<p>검색 결과가 없습니다.</p>';
       }
       chk();
@@ -1178,7 +1184,7 @@ export function client(EDITOR,ADMIN,createScheduleTools,createLiveView,MEMBER=fa
     paint();
   }
   async function route(){
-    const token=++routeToken,hash=location.hash||'#home';lastHash=hash;draft=null;viewRound=1;if(typeof activeMemberContent!=='undefined')activeMemberContent=false;stopPoll();
+    const token=++routeToken,hash=location.hash||'#home';lastHash=hash;draft=null;viewRound=1;scheduleViewMode='grade';if(typeof activeMemberContent!=='undefined')activeMemberContent=false;stopPoll();
     if(['#notice','#schedule','#live','#seed','#ledger'].includes(hash)&&typeof memberAccess!=='undefined'&&!memberAccess.allowed()){gateProtectedRoute(hash);return;}
     app.innerHTML='<p class="empty">불러오는 중…</p>';
     try{if(hash==='#schedule'||hash==='#notice')await board(hash.slice(1),token);else if(hash==='#ledger'&&ledgerView)await ledgerView.open(token);else if(hash==='#seed')await seeds(token);else if(hash==='#live'&&liveView)await liveView.open(token);else if(hash.startsWith('#post/')){let id=hash.slice(6);try{id=decodeURIComponent(id);}catch(e){}await detail(id,token);}else home();}catch(e){if(e.memberOnly)return;if(token===routeToken){app.innerHTML=crumb()+'<div class="panel error-box">'+esc(e.message)+'<p><button id="retry">다시 시도</button></p></div>';$('retry').onclick=route;}}

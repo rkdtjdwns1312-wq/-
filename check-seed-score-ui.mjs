@@ -28,7 +28,8 @@ export function runSeedScoreUIChecks(){
     const html=renderSeedFixture(seedFixture,editing,false,seedRoster);
     assert.deepEqual(gradeLabels(html),seedRoster.map(p=>p.seed));
     assert.equal((html.match(/seed-badge-art/g)||[]).length,4);
-    assert.doesNotMatch(html,/(?:120|0|-3|85\.5)점|player-score/);
+    if(editing)assert.doesNotMatch(html,/player-score/);
+    else for(const score of ['120점','0점','-3점','85.5점'])assert.ok(html.includes('class="player-score">'+score+'</span>'));
   }
   assert.equal(JSON.stringify([seedFixture,seedRoster]),original,'rendering never writes scores or schedule');
   const roster=structuredClone(seedRoster);roster[0].name='이름변경';

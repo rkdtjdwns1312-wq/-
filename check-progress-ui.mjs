@@ -16,7 +16,7 @@ function fixture(){return {id:'ui-progress',kind:'schedule',version:1,title:'Fix
 function deferred(){let resolve,reject;const promise=new Promise((yes,no)=>{resolve=yes;reject=no;});return {promise,resolve,reject};}
 function harness(){
   return new Function('scheduleTools','server',`
-    let draft=null,dirty=false,routeToken=1,detailRead=0,saving=false,recordingResult=false,viewRound=1,pollTimer=null;
+    let draft=null,dirty=false,routeToken=1,detailRead=0,saving=false,recordingResult=false,viewRound=1,scheduleViewMode='grade',pollTimer=null;
     let nextTimer=0,html='',renders=0,paint='',winner=null,bindings=0,rosterSize=-1;
     const timers=new Map(),calls=[],messages=[],location={hash:'#post/'+server.id},dialog={open:false},EDITOR='';
     const setInterval=fn=>{const id=++nextTimer;timers.set(id,fn);return id;};
