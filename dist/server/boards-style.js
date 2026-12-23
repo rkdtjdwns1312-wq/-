@@ -84,8 +84,8 @@ export const css=`
 .notice-table-wrap{max-width:100%;overflow-x:auto;margin:18px 0;border:1px solid #cfe4d7;border-radius:14px;background:#fff}.notice-table{width:100%;min-width:620px;border-collapse:collapse;font-size:.94rem;line-height:1.55}.notice-table th,.notice-table td{padding:11px 13px;border-right:1px solid #dcebe1;border-bottom:1px solid #dcebe1;text-align:left;vertical-align:top}.notice-table th:last-child,.notice-table td:last-child{border-right:0}.notice-table tbody tr:last-child td{border-bottom:0}.notice-table thead th{background:#168449;color:#fff;font-weight:800}.notice-table tbody tr:nth-child(even){background:#f2fbf5}.notice-table th:first-child,.notice-table td:first-child{width:28%;font-weight:700;color:#205b37}
 @media(max-width:650px){.notice-table-wrap{margin:14px -2px}.notice-table{font-size:.88rem}.notice-table th,.notice-table td{padding:9px 10px}}
 .seed-badge{position:relative;display:inline-grid;place-items:center;flex:none;min-width:30px;height:30px;padding:0 3px;border-radius:50%;vertical-align:middle;color:#24543b;font-size:.7rem;font-weight:800;line-height:1.1}
-.seed-badge-art{width:30px;padding:0}.seed-badge-art::after{content:"";position:absolute;inset:0;border-radius:50%;background:url("/seed-rank-badges.png") var(--seed-x) var(--seed-y)/464.103% 348.077% no-repeat}
-.ranking-table .seed-badge{min-width:36px;height:36px}.ranking-table .seed-badge-art{width:36px}.person>.seed-badge{margin-left:auto}.person>span:nth-child(2){min-width:0;flex:1;overflow-wrap:anywhere}
+.seed-badge-art{--seed-size:30px;width:30px;padding:0}.seed-badge-art::after{content:"";position:absolute;inset:0;border-radius:50%;background:url("/seed-rank-badges.png") var(--seed-x) var(--seed-y)/464.103% 348.077% no-repeat}
+.ranking-table .seed-badge{min-width:36px;height:36px}.ranking-table .seed-badge-art{--seed-size:36px;width:36px}.person>.seed-badge{margin-left:auto}.person>span:nth-child(2){min-width:0;flex:1;overflow-wrap:anywhere}
 .player-with-badge{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:0;max-width:100%}.edit-match .player-with-badge{width:100%}.edit-match .player-with-badge select{flex:1;min-width:0}
 @media(max-width:390px){.player-with-badge{gap:3px}.edit-match .player-with-badge select{padding-left:8px;padding-right:8px}}
 .round .matches{grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}.round .team-wrap,.round .team{min-width:0}.round .player{max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:center}.round .player-with-badge{min-width:0;max-width:100%;flex-wrap:nowrap}.round .player-with-badge .player{min-width:0}
@@ -154,10 +154,19 @@ export const css=`
 .team-wrap.has-win-pick>.win-pick{position:absolute;top:0;left:50%;transform:translate(-50%,-50%)}
 @media(max-width:650px){.team-wrap.has-win-pick{padding-top:27px}.team-wrap.has-win-pick>.win-pick{width:34px;height:34px;font-size:.82rem}}
 .round .seed-badge{min-width:26px;height:26px;font-size:.62rem}
-.round .seed-badge-art{width:26px}
+.round .seed-badge-art{--seed-size:26px;width:26px}
 /* Keep the jewel artwork and letters; only shape the five gemstone silhouettes. */
 .seed-badge-gem::before{content:"";position:absolute;inset:0;background:var(--gem-edge);clip-path:var(--gem-outline)}
 .seed-badge-gem::after{inset:1px;border-radius:0;background-color:var(--gem-base);clip-path:var(--gem-outline)}
+.seed-badge-prominent::after{inset:2px}
+.seed-badge-prominent.seed-badge-gem::before{inset:2px}
+.seed-badge-prominent.seed-badge-gem::after{inset:3px}
+.seed-badge-prominent.gem-diamond::before{inset:1px}
+.seed-badge-prominent .seed-badge-letter{position:relative;z-index:1;display:grid;place-items:center;width:68%;height:68%;border-radius:50%;font-family:'Noto Sans KR','Malgun Gothic',sans-serif;font-size:calc(var(--seed-size)*.42);font-weight:800;letter-spacing:-.06em;line-height:1;white-space:nowrap}
+.seed-badge-prominent:not(.seed-badge-gem) .seed-badge-letter{color:#172344;background:radial-gradient(circle at 40% 30%,#fffaf8,#f5ebf8 78%,#e9ddf0)}
+.gem-diamond .seed-badge-letter{color:#102954;background:radial-gradient(circle at 40% 30%,#fff,#e6f1fb 78%,#d6e4f2)}
+.gem-ruby .seed-badge-letter{color:#fff;background:radial-gradient(circle at 40% 30%,#e51f4d,#ac0028 82%)}
+.gem-emerald .seed-badge-letter{color:#fff;background:radial-gradient(circle at 40% 30%,#27d774,#038e43 82%)}
 .gem-diamond{--gem-edge:#9bb9d0;--gem-base:#d9edfb;--gem-outline:polygon(50% 0%,69.1% 3.8%,85.4% 14.6%,96.2% 30.9%,100% 50%,96.2% 69.1%,85.4% 85.4%,69.1% 96.2%,50% 100%,30.9% 96.2%,14.6% 85.4%,3.8% 69.1%,0% 50%,3.8% 30.9%,14.6% 14.6%,30.9% 3.8%)}
 .gem-ruby{--gem-edge:#8d1732;--gem-base:#c21e43;--gem-outline:polygon(35% 0%,65% 0%,78% 3%,88% 10%,94% 22%,94% 78%,88% 90%,78% 97%,65% 100%,35% 100%,22% 97%,12% 90%,6% 78%,6% 22%,12% 10%,22% 3%)}
 .gem-emerald{--gem-edge:#087b50;--gem-base:#10a660;--gem-outline:polygon(30% 0%,70% 0%,92% 18%,92% 82%,70% 100%,30% 100%,8% 82%,8% 18%)}

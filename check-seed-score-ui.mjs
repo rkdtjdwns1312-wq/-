@@ -17,7 +17,7 @@ export const renderSeedFixture=new Function('scheduleTools','esc',`
   return scheduleHTML;
 `)(createScheduleTools(),esc);
 export const seedFixture={names:['가나다','라마바','사아자','차카타'],participantIds:['a','b','c','d'],rounds:1,schedule:[{round:1,method:'same',g:[['가나다','라마바','사아자','차카타']],rest:[]}],results:{}};
-export const seedRoster=seedFixture.names.map((name,i)=>({id:'abcd'[i],name,points:[120,0,-3,85.5][i],seed:['S','A+','D','E-'][i]}));
+export const seedRoster=seedFixture.names.map((name,i)=>({id:'abcd'[i],name,points:[120,0,-3,85.5][i],seed:['S','A+','D','E'][i]}));
 
 const badgeHTML=new Function('esc',actual('seedBadgeHTML')+';return seedBadgeHTML;')(esc);
 const gradeLabels=html=>[...html.matchAll(/aria-label="시드 등급 ([^"]+)"/g)].map(m=>m[1]);
@@ -48,18 +48,19 @@ export function runSeedScoreUIChecks(){
     assert.equal((html.match(/seed-badge-art/g)||[]).length,3);
   }
   const crops=new Set();
-  for(const [grade,material] of [['S','무지개 보석'],['A+','다이아몬드'],['A','루비'],['B+','에메랄드'],['B','사파이어'],['C+','토파즈'],['C','금'],['D+','은'],['D','동'],['E+','동'],['E','돌'],['E-','돌']]){
+  for(const [grade,material] of [['S','무지개 보석'],['A+','다이아몬드'],['A','루비'],['B+','에메랄드'],['B','사파이어'],['C+','토파즈'],['C','금'],['D+','은'],['D','동'],['E+','동'],['E','돌']]){
     const html=badgeHTML(grade);
     assert.ok(html.includes('title="'+grade+' · '+material+'"'));
     const crop=html.match(/--seed-x:([\d.]+)%;--seed-y:([\d.]+)%/);
     assert.ok(crop&&[crop[1],crop[2]].every(value=>Number(value)>=0&&Number(value)<=100));
     crops.add(crop[0]);
   }
-  assert.equal(crops.size,12);
+  assert.equal(crops.size,11);
+  assert.equal(badgeHTML('E-'),badgeHTML('E'),'older E- values display as E');
   const tools=createScheduleTools(),swapped=structuredClone(seedFixture);
   tools.replacePlayer(swapped,0,0,0,seedFixture.names[1]);
   const edited=renderSeedFixture(swapped,true,false,seedRoster);
-  assert.deepEqual(gradeLabels(edited),['A+','S','D','E-'],'grade follows swapped participant');
+  assert.deepEqual(gradeLabels(edited),['A+','S','D','E'],'grade follows swapped participant');
   console.log('PASS: schedule grade badges, stable identity, safe text fallbacks, sprite crops, edit swap and no data mutation.');
 }
 

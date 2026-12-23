@@ -1,8 +1,10 @@
+// Retain the original point policy for historical settlement repair only.
 const seedBands=[['S',150],['A+',120],['A',100],['B+',90],['B',80],['C+',70],['C',60],['D+',50],['D',40],['E+',30],['E',20],['E-',0]];
+const rankGrades=['S','A+','A','B+','B','C+','C','D+','D','E+','E'];
 export function seedForPoints(points){return seedBands.find(([,minimum])=>points>=minimum)?.[0]||'E-';}
 export function seedForRank(rank){
-  if(!Number.isInteger(rank)||rank<1)return 'E-';
-  return rank===1?'S':rank<=50?seedBands[Math.ceil(rank/5)][0]:'E-';
+  if(!Number.isInteger(rank)||rank<1)return 'E';
+  return rank===1?'S':rank<=50?rankGrades[Math.ceil(rank/5)]:'E';
 }
 export function guestRank(points,members){return 1+members.filter(row=>row.points>=points).length;}
 export function guestGrade(points,members){const projected_rank=guestRank(points,members);return {projected_rank,seed:seedForRank(projected_rank)};}

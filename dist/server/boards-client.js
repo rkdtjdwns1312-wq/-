@@ -127,11 +127,12 @@ export function client(EDITOR,ADMIN,createScheduleTools,createLiveView,MEMBER=fa
   const crown=name=>OPERATORS.has(name)?'<span class="crown" title="운영진" aria-label="운영진">👑</span>':'';
   const nameHTML=name=>{const s=String(name??''),m=/^(.*[^\s])\(([^)\s]+)\)$/.exec(s);return m?esc(m[1])+'<span class="region">'+esc(m[2])+'</span>':esc(s);};
   function seedBadgeHTML(seed){
-    const grade=typeof seed==='string'?seed.trim():'';
+    const rawGrade=typeof seed==='string'?seed.trim():'';
+    const grade=rawGrade==='E-'?'E':rawGrade;
     const badges={
       S:[214,231,'무지개 보석'],'A+':[545,231,'다이아몬드'],A:[877,231,'루비'],'B+':[1217,231,'에메랄드'],
       B:[214,551,'사파이어'],'C+':[545,551,'토파즈'],C:[877,551,'금'],'D+':[1217,551,'은'],
-      D:[214,869,'동'],'E+':[545,869,'동'],E:[877,869,'돌'],'E-':[1217,869,'돌']
+      D:[214,869,'동'],'E+':[545,869,'동'],E:[877,869,'돌']
     };
     if(!Object.hasOwn(badges,grade)){
       const value=esc(grade||'미정');
@@ -140,9 +141,10 @@ export function client(EDITOR,ADMIN,createScheduleTools,createLiveView,MEMBER=fa
     const [x,y,material]=badges[grade];
     const gemShapes={'A+':'diamond',A:'ruby','B+':'emerald',B:'sapphire','C+':'topaz'};
     const shape=gemShapes[grade];
+    const prominent=['S','A+','A','B+'].includes(grade);
     // Position a 312px crop on the 1448×1086 sheet around the center of each badge.
     const positionX=(x-156)/(1448-312)*100,positionY=(y-156)/(1086-312)*100;
-    return '<span class="seed-badge seed-badge-art'+(shape?' seed-badge-gem gem-'+shape:'')+'" role="img" aria-label="시드 등급 '+grade+'" title="'+grade+' · '+material+'" style="--seed-x:'+positionX.toFixed(3)+'%;--seed-y:'+positionY.toFixed(3)+'%">'+grade+'</span>';
+    return '<span class="seed-badge seed-badge-art'+(shape?' seed-badge-gem gem-'+shape:'')+(prominent?' seed-badge-prominent':'')+'" role="img" aria-label="시드 등급 '+grade+'" title="'+grade+' · '+material+'" style="--seed-x:'+positionX.toFixed(3)+'%;--seed-y:'+positionY.toFixed(3)+'%">'+(prominent?'<span class="seed-badge-letter">'+grade+'</span>':grade)+'</span>';
   }
   const date=s=>new Date(s).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'long',day:'numeric',hour:'2-digit',minute:'2-digit'});
   const stamp=()=>date(new Date());
