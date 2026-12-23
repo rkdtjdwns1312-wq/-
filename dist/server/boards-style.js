@@ -86,6 +86,7 @@ export const css=`
 .seed-badge{position:relative;display:inline-grid;place-items:center;flex:none;min-width:30px;height:30px;padding:0 3px;border-radius:50%;vertical-align:middle;color:#24543b;font-size:.7rem;font-weight:800;line-height:1.1}
 .seed-badge-art{--seed-size:30px;width:30px;padding:0}.seed-badge-art::after{content:"";position:absolute;inset:0;border-radius:50%;background:url("/seed-rank-badges.png") var(--seed-x) var(--seed-y)/464.103% 348.077% no-repeat}
 .ranking-table .seed-badge{min-width:36px;height:36px}.ranking-table .seed-badge-art{--seed-size:36px;width:36px}.person>.seed-badge{margin-left:auto}.person>span:nth-child(2){min-width:0;flex:1;overflow-wrap:anywhere}
+.person>.picker-score{margin-left:auto;flex:none;color:#6d8277;font-size:.8rem;font-weight:600;white-space:nowrap}
 .player-with-badge{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:0;max-width:100%}.edit-match .player-with-badge{width:100%}.edit-match .player-with-badge select{flex:1;min-width:0}
 @media(max-width:390px){.player-with-badge{gap:3px}.edit-match .player-with-badge select{padding-left:8px;padding-right:8px}}
 .round .matches{grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}.round .team-wrap,.round .team{min-width:0}.round .player{max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:center}.round .player-with-badge{min-width:0;max-width:100%;flex-wrap:nowrap}.round .player-with-badge .player{min-width:0}

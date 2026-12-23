@@ -20,7 +20,8 @@ let made;
 const tools=createScheduleTools();
 function compile(h){return new Function('EDITOR','dialog','$','getPeople','message','esc','nameHTML','OPERATORS','crypto','confirm','alert','window','editSchedule','scheduleTools','createScheduleInfo',`let routeToken=1,dirty=false,rosterPickerOwner=0;${actual('seedBadgeHTML')}${actual('openPicker')} return openPicker;`)('operator',h.dialog,h.$,async()=>people,()=>{},esc,esc,new Set(),webcrypto,()=>true,()=>{}, {scrollTo(){}},d=>{made=d;},tools,()=>({read:()=>({title:'제목',scheduleDate:'2026-11-01'})}));}
 let h=harness(),open=compile(h);await open(existing);
-assert.match(h.$('choices').innerHTML,/seed-badge-art[^>]+aria-label="시드 등급 A"/);
+assert.match(h.$('choices').innerHTML,/class="picker-score" aria-label="시드 점수 100점">100점<\/span>/);
+assert.doesNotMatch(h.$('choices').innerHTML,/seed-badge-art/);
 assert.match(h.$('choices').innerHTML,/<span class="person-controls"><button[^>]*class="late-btn[^>]*>늦참<\/button><button[^>]*class="early-btn[^>]*>조퇴<\/button><\/span>/);
 assert.match(css,/\.person-controls\{[^}]*display:flex;[^}]*flex-wrap:nowrap/);
 assert.match(css,/\.early-options\{[^}]*flex-wrap:wrap/);

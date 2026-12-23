@@ -21,15 +21,15 @@ export const seedRoster=seedFixture.names.map((name,i)=>({id:'abcd'[i],name,poin
 
 const badgeHTML=new Function('esc',actual('seedBadgeHTML')+';return seedBadgeHTML;')(esc);
 const gradeLabels=html=>[...html.matchAll(/aria-label="시드 등급 ([^"]+)"/g)].map(m=>m[1]);
+const scoreLabels=html=>[...html.matchAll(/aria-label="시드 점수 ([^"]+)"/g)].map(m=>m[1]);
 
 export function runSeedScoreUIChecks(){
   const original=JSON.stringify([seedFixture,seedRoster]);
   for(const editing of [false,true]){
     const html=renderSeedFixture(seedFixture,editing,false,seedRoster);
-    assert.deepEqual(gradeLabels(html),seedRoster.map(p=>p.seed));
-    assert.equal((html.match(/seed-badge-art/g)||[]).length,4);
-    if(editing)assert.doesNotMatch(html,/player-score/);
-    else for(const score of ['120점','0점','-3점','85.5점'])assert.ok(html.includes('aria-label="시드 점수 '+score+'">'+score+'</span>'));
+    assert.deepEqual(gradeLabels(html),editing?[]:seedRoster.map(p=>p.seed));
+    assert.equal((html.match(/seed-badge-art/g)||[]).length,editing?0:4);
+    assert.deepEqual(scoreLabels(html),['120점','0점','-3점','85.5점']);
   }
   assert.equal(JSON.stringify([seedFixture,seedRoster]),original,'rendering never writes scores or schedule');
   const roster=structuredClone(seedRoster);roster[0].name='이름변경';
@@ -61,8 +61,8 @@ export function runSeedScoreUIChecks(){
   const tools=createScheduleTools(),swapped=structuredClone(seedFixture);
   tools.replacePlayer(swapped,0,0,0,seedFixture.names[1]);
   const edited=renderSeedFixture(swapped,true,false,seedRoster);
-  assert.deepEqual(gradeLabels(edited),['A+','S','D','E'],'grade follows swapped participant');
-  console.log('PASS: schedule grade badges, stable identity, safe text fallbacks, sprite crops, edit swap and no data mutation.');
+  assert.deepEqual(scoreLabels(edited),['0점','120점','-3점','85.5점'],'edit scores follow swapped participants');
+  console.log('PASS: saved schedule grades, editing scores, stable identity, safe text fallbacks, sprite crops, edit swap and no data mutation.');
 }
 
 runSeedScoreUIChecks();
