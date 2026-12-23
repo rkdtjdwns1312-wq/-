@@ -27,10 +27,11 @@ function appHarness(){
 }
 const ranking=(name='가나다',operator=false)=>({member_id:'member-1',name,rank:1,rank_movement:0,seed:'A',points:100,attendance:3,wins:2,losses:1,is_operator:operator});
 const guest=(id,name)=>({id,name,type:'guest',points:65,seed:'B',attendance:1,wins:1,losses:0});
-function seedsHarness({lists=[[],[]],rankings=[ranking()],guests=[],failLists=false,request=async(path)=>{
+function seedsHarness({lists=[[],[]],duesEntries=[],rankings=[ranking()],guests=[],failLists=false,request=async(path)=>{
   if(path==='/api/rankings')return {items:rankings,updatedDate:'2026-10-25'};
   if(path==='/api/ledger-lists/prepaid'){if(failLists)throw Error('list unavailable');return {data:{entries:lists[0]}};}
   if(path==='/api/ledger-lists/sponsors'){if(failLists)throw Error('list unavailable');return {data:{entries:lists[1]}};}
+  if(path==='/api/ledger-lists/dues')return {data:{entries:duesEntries}};
   throw Error('unexpected API request '+path);
 }}={}){
   const app=appHarness(),calls=[];let people=guests;
@@ -50,6 +51,15 @@ function seedsHarness({lists=[[],[]],rankings=[ranking()],guests=[],failLists=fa
 
 export async function runExcellentMemberChecks(){
   const names=compile('excellentMemberNames',{}),badge=compile('excellentMemberBadge',{});
+  {
+    const h=seedsHarness({duesEntries:[{name:' 가나다 '},{name:'찬조게스트'}],rankings:[ranking('가나다'),ranking('다른회원')],guests:[guest('guest-1','찬조게스트')]});
+    await h.view.seeds(h.view.routeToken());
+    assert.match(h.app.querySelector('#seedList').innerHTML,/class="score-history-open dues-paid-name"[^>]*>가나다<\/button>/,'paid member name receives the stronger style');
+    assert.match(h.app.querySelector('#seedList').innerHTML,/class="score-history-open"[^>]*>다른회원<\/button>/,'unmatched member name stays normal');
+    await h.app.querySelector('#seedGuests').onclick();
+    assert.match(h.app.querySelector('#seedList').innerHTML,/class="score-history-open dues-paid-name"[^>]*>찬조게스트<\/button>/,'a matching guest name is highlighted too');
+    assert.ok(h.calls.some(call=>call.path==='/api/ledger-lists/dues'));
+  }
   {
     const listNames=names([{data:{entries:[{name:'  Cafe\u0301  '},{name:'Café'},{name:'가나다'},{name:'가나다'}]}},{data:{entries:[{name:'게스트이름'}]}}]);
     assert.deepEqual([...listNames].sort(),['Café','가나다','게스트이름'].sort(),'prepaid and sponsor lists union trimmed NFC names and deduplicate exact matches');

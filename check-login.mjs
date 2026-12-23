@@ -69,6 +69,7 @@ assert.equal((await worker.fetch(guardedRequest({}),guardedEnv)).status,403,'cop
 assert.equal((await worker.fetch(guardedRequest({'x-kokkiri-operator-session':acceptedBody.session}),guardedEnv)).status,200,'password login issues a usable tab session');
 assert.equal((await worker.fetch(guardedRequest({'x-kokkiri-operator-session':(acceptedBody.session[0]==='A'?'B':'A')+acceptedBody.session.slice(1)}),guardedEnv)).status,403,'changed tab session is rejected');
 assert.equal((await worker.fetch(guardedRequest({'x-kokkiri-admin':await adminKeyFor(env)}),guardedEnv)).status,200,'administrator access remains usable');
+assert.equal((await worker.fetch(guardedRequest({'x-kokkiri-admin':''}),{...guardedEnv,ADMIN_PASSWORD:''})).status,403,'missing administrator secret cannot bypass the tab session');
 assert.equal((await login('test-password',{origin:'https://untrusted.example'})).status,403);
 for(let i=0;i<5;i++)assert.equal((await login('wrong')).status,401);
 assert.equal((await login('test-password')).status,429);

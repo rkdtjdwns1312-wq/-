@@ -326,7 +326,7 @@ export default {async fetch(request,env){
   if(path==='/api/operator-login')return operatorLogin(request,env);
   if(env.OPERATOR_TAB_SESSIONS==='enabled'&&path.startsWith('/api/')&&key&&request.headers.get('x-kokkiri-editor')===key){
     const adminHeader=request.headers.get('x-kokkiri-admin');
-    if(adminHeader!==adminKey&&!await verifyOperatorSession(request.headers.get('x-kokkiri-operator-session'),key))return json({error:'운영진 비밀번호로 다시 입장해주세요.'},403);
+    if(!(adminKey&&adminHeader===adminKey)&&!await verifyOperatorSession(request.headers.get('x-kokkiri-operator-session'),key))return json({error:'운영진 비밀번호로 다시 입장해주세요.'},403);
   }
   if(['/api/member-login','/api/member-logout','/api/member-session','/api/member-access/config'].includes(path))return memberAccessEndpoint(request,env);
   if(['/api/member-schedule-login','/api/member-schedule-session','/api/member-schedule-access/config'].includes(path))return memberScheduleAccessEndpoint(request,env);
