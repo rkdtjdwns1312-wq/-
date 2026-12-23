@@ -592,8 +592,9 @@ export function client(EDITOR,ADMIN,createScheduleTools,createLiveView,MEMBER=fa
     const playerBadge=name=>seedBadgeHTML(playerInfo(name)?.seed);
     const playerScore=person=>{
       const value=person?.points;
-      const points=(typeof value==='number'||typeof value==='string'&&value.trim()!=='')?Number(value):NaN;
-      return '<span class="player-score">'+(Number.isFinite(points)?points.toLocaleString('ko-KR')+'점':'점수 미정')+'</span>';
+      const number=(typeof value==='number'||typeof value==='string'&&value.trim()!=='')?Number(value):NaN;
+      const points=Number.isFinite(number)?number:null;
+      return '<span class="player-score"'+(points===null?' aria-label="시드 점수 확인 불가"':' aria-label="시드 점수 '+esc(String(points))+'점"')+'>'+(points===null?'—':esc(String(points))+'점')+'</span>';
     };
     const cell=(m,mi,ri,si)=>{
       const name=m[si];

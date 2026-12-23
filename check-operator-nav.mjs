@@ -34,12 +34,12 @@ export function runOperatorNavChecks(){
   assert.match(operatorNavCss,/body\.operator-layout>header\{position:relative;isolation:isolate;box-shadow:none\}/,'operator header keeps its layout and isolates the full-bleed decoration');
   assert.match(operatorNavCss,/header::before\{[^}]*bottom:-1px;/,'decoration bottom aligns with the existing one-pixel header border');
   assert.match(operatorNavCss,/header::before\{[^}]*left:-140px;[^}]*pointer-events:none;[^}]*box-shadow:0 4px 12px rgba\(36,57,46,\.08\)/,'full-bleed header explicitly retains its shadow rather than inheriting none');
-  assert.match(operatorNavCss,/@media\(max-width:650px\)[\s\S]*header::before\{left:-94px\}/,'mobile decoration reaches the left edge too');
+  assert.match(operatorNavCss,/@media\(max-width:650px\)[\s\S]*header::before\{left:0\}/,'mobile header uses the full viewport width');
   assert.match(operatorNavCss,/min-width:44px;min-height:44px/,'links meet the 44px focus target size');
-  assert.match(operatorNavCss,/@media\(max-width:650px\)[\s\S]*body\.operator-layout\{padding-left:94px\}[\s\S]*\.operator-nav\{left:6px;width:82px/,'mobile guard reserves space for the readable fixed menu');
-  assert.match(operatorNavCss,/\.operator-nav-link\{[^}]*font-size:\.78rem;[^}]*white-space:nowrap/,'mobile navigation labels stay on one line at a readable size');
+  assert.match(operatorNavCss,/@media\(max-width:650px\)[\s\S]*body\.operator-layout\{padding-left:0\}[\s\S]*\.operator-nav\{position:sticky;top:0;left:auto;display:grid;grid-template-columns:repeat\(5,minmax\(0,1fr\)\)/,'mobile navigation sits below the header in one row and frees the left rail');
+  assert.match(operatorNavCss,/\.operator-nav-link\{[^}]*min-height:44px;[^}]*font-size:clamp\(\.64rem,3vw,\.78rem\);[^}]*white-space:nowrap/,'mobile links remain touchable and stay on one line');
   assert.match(operatorNavCss,/@media\(max-width:650px\)[\s\S]*\.operator-layout main \.matches\{grid-template-columns:minmax\(0,1fr\)\}/,'narrow operator content cannot retain a wide match grid');
-  assert.match(operatorNavCss,/@media\(max-width:650px\)[\s\S]*\.operator-layout main\{padding:16px 8px\}[\s\S]*\.operator-layout main \.detail\{padding:12px 10px\}/,'mobile operator content uses the remaining rail width efficiently');
+  assert.match(operatorNavCss,/@media\(max-width:650px\)[\s\S]*\.operator-layout main\{padding:16px 10px\}[\s\S]*\.operator-layout main \.detail\{padding:12px 10px\}/,'mobile operator content fills the screen width');
   assert.match(operatorNavCss,/\.operator-layout main \.round-head\{flex-wrap:wrap;gap:6px;padding:8px 10px\}[\s\S]*\.round-head h3\{white-space:nowrap;font-size:1rem\}/,'round titles wrap as a unit instead of character by character');
   assert.match(operatorNavCss,/\.operator-layout main \.match \.teams\{display:grid;grid-template-columns:minmax\(0,1fr\);gap:7px;justify-content:stretch\}/,'all mobile match teams, including editing cards, stack vertically');
   assert.match(operatorNavCss,/\.operator-layout main \.match \.team-wrap\{width:100%\}/,'editing and read-only team cards use the full narrow content width');
@@ -47,7 +47,7 @@ export function runOperatorNavChecks(){
   assert.ok(!operatorNavCss.includes('dialog'),'fixed-layer dialogs keep their viewport-based sizing');
   assert.match(operatorNavCss,/\.operator-layout main \.edit-match \.team-wrap,[^\n]+\{grid-area:auto\}/,'mobile edit cards reset explicit three-column placement');
   assert.match(operatorNavCss,/\.operator-layout main \.edit-match \.vs-cluster\{display:flex\}/,'mobile edit winner controls form one centered row');
-  console.log('PASS: operator navigation is static, editor-gated, route-ordered, fixed, accessible, and guarded for narrow viewports.');
+  console.log('PASS: operator navigation keeps the desktop rail and places a single accessible row under the mobile header.');
 }
 
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)runOperatorNavChecks();

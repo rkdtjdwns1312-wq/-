@@ -22,11 +22,11 @@ body.operator-layout>header::before{content:"";position:absolute;inset:0;bottom:
 .operator-nav-link:focus-visible{outline:3px solid #fff;outline-offset:2px;background:#0b9449}
 .operator-layout main,.operator-layout .match,.operator-layout .teams,.operator-layout .team-wrap{min-width:0}
 @media(max-width:650px){
-  body.operator-layout{padding-left:94px}
-  body.operator-layout>header::before{left:-94px}
-  .operator-nav{left:6px;width:82px;padding:7px 5px;border-radius:12px}
-  .operator-nav-link{min-width:44px;min-height:44px;padding:5px 2px;font-size:.78rem;line-height:1.25;white-space:nowrap;word-break:normal;overflow-wrap:normal}
-  .operator-layout main{padding:16px 8px}
+  body.operator-layout{padding-left:0}
+  body.operator-layout>header::before{left:0}
+  .operator-nav{position:sticky;top:0;left:auto;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;width:100%;max-height:none;padding:4px 6px;border:0;border-bottom:1px solid #056b34;border-radius:0;box-shadow:0 4px 12px rgba(5,78,38,.14);transform:none;overflow:visible}
+  .operator-nav-link{min-width:0;min-height:44px;padding:7px 1px;font-size:clamp(.64rem,3vw,.78rem);line-height:1.2;white-space:nowrap;word-break:normal;overflow-wrap:normal}
+  .operator-layout main{padding:16px 10px}
   .operator-layout main .detail{padding:12px 10px}
   .operator-layout main .round-head{flex-wrap:wrap;gap:6px;padding:8px 10px}
   .operator-layout main .round-head h3{white-space:nowrap;font-size:1rem}

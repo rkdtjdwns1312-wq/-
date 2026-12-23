@@ -171,7 +171,9 @@ export const css=`
 .schedule-meta .schedule-view-toggle .chip{font:inherit;font-size:.85rem;font-weight:700;line-height:1.5;cursor:pointer}
 .schedule-meta .schedule-view-toggle .chip[aria-pressed="true"]{background:#03ac50;border-color:#03ac50;color:#fff}
 .schedule-view-grade .player-score,.schedule-view-points .player-with-badge>.seed-badge{display:none}
-.player-score{font-size:.78rem;font-weight:700;color:#52715e;white-space:nowrap}
+.player-score{flex:none;color:#6d8277;font-size:.7rem;font-weight:600;line-height:1.3;white-space:nowrap}
+.player-score[aria-label="시드 점수 확인 불가"]{color:#a1aea7;font-weight:500}
+@media(max-width:390px){.player-score{font-size:.66rem}}
 .gem-diamond{--gem-edge:#9bb9d0;--gem-base:#d9edfb;--gem-outline:polygon(50% 0%,69.1% 3.8%,85.4% 14.6%,96.2% 30.9%,100% 50%,96.2% 69.1%,85.4% 85.4%,69.1% 96.2%,50% 100%,30.9% 96.2%,14.6% 85.4%,3.8% 69.1%,0% 50%,3.8% 30.9%,14.6% 14.6%,30.9% 3.8%)}
 .gem-ruby{--gem-edge:#8d1732;--gem-base:#c21e43;--gem-outline:polygon(35% 0%,65% 0%,78% 3%,88% 10%,94% 22%,94% 78%,88% 90%,78% 97%,65% 100%,35% 100%,22% 97%,12% 90%,6% 78%,6% 22%,12% 10%,22% 3%)}
 .gem-emerald{--gem-edge:#087b50;--gem-base:#10a660;--gem-outline:polygon(30% 0%,70% 0%,92% 18%,92% 82%,70% 100%,30% 100%,8% 82%,8% 18%)}
