@@ -153,7 +153,7 @@ export const css=`
 .teams.has-win-pick{margin-top:18px}
 .team-wrap.has-win-pick{padding-top:29px}
 .team-wrap.has-win-pick>.win-pick{position:absolute;top:0;left:50%;transform:translate(-50%,-50%)}
-@media(max-width:650px){.team-wrap.has-win-pick{padding-top:27px}.team-wrap.has-win-pick>.win-pick{width:34px;height:34px;font-size:.82rem}}
+@media(max-width:650px){.teams.has-win-pick{display:grid;grid-template-columns:minmax(0,1fr);gap:7px;justify-content:stretch;margin-top:0}.team-wrap.has-win-pick{width:100%;padding:8px 48px 8px 8px}.team-wrap.has-win-pick>.win-pick{top:50%;right:8px;left:auto;transform:translateY(-50%);width:34px;height:34px;font-size:.82rem}}
 .round .seed-badge{min-width:26px;height:26px;font-size:.62rem}
 .round .seed-badge-art{--seed-size:26px;width:26px}
 /* Keep the jewel artwork and letters; only shape the five gemstone silhouettes. */
