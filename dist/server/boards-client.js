@@ -190,7 +190,7 @@ export function client(EDITOR,ADMIN,createScheduleTools,createLiveView,MEMBER=fa
     closeList();
     return parts.join('');
   }
-  let people=[],peopleRead=0,draft=null,editRoster=people,dirty=false,routeToken=0,detailRead=0,saving=false,lastHash=location.hash||'#home',viewRound=1,scheduleViewMode='points',pollTimer=null,recordingResult=false,ending=false,unsettling=false,emergencySubstituteOpening=false,pendingMemberTarget='',activeMemberContent=false,memberSessionRead=0,memberLoginPending=false,memberLoginPendingOwner=0;
+  let people=[],peopleRead=0,draft=null,editRoster=people,dirty=false,routeToken=0,detailRead=0,saving=false,lastHash=location.hash||'#home',viewRound=1,scheduleViewMode='points',pollTimer=null,recordingResult=false,ending=false,unsettling=false,emergencySubstituteOpening=false,pendingMemberTarget='',activeMemberContent=false,memberSessionRead=0,memberAuthEpoch=0,memberLoginPending=false,memberLoginPendingOwner=0;
   let liveView=null,historyView=null;
   const stopPoll=()=>{if(pollTimer){clearInterval(pollTimer);pollTimer=null;}liveView?.stop();historyView?.stop();};
   function renderPublicHome(){
