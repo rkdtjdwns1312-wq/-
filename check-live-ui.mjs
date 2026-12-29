@@ -17,15 +17,22 @@ function element(tag='div',attrs={},onPaint=()=>{}){
   Object.defineProperty(node,'innerHTML',{get:()=>html,set(value){html=String(value);children=[];onPaint();if(tag==='select'){const options=[...html.matchAll(/<option value="([^"]*)"([^>]*)>/g)];node.options=options.map(match=>match[1]);node.value=options.find(match=>/\bselected\b/.test(match[2]))?.[1]||node.options[0]||'';return;}for(const match of html.matchAll(/<(button|input|select|form|p|time)\b([^>]*)>/g)){const attributes={};for(const attr of match[2].matchAll(/([\w-]+)(?:="([^"]*)")?/g))attributes[attr[1]]=attr[2]??'';const child=element(match[1],attributes),content=html.slice(match.index+match[0].length).split('</'+child.tag+'>')[0];child.textContent=content.replace(/<[^>]*>/g,'');if(child.tag==='select')child.innerHTML=content;children.push(child);}}});
   return node;
 }
-function harness(initial=fixture(),editor='',start=Date.now(),confirmAnswer=true){
+function harness(initial=fixture(),editor='',start=Date.now(),confirmAnswer=true,roster=null){
   let server=clone(initial),paints=0,nextTimer=0,routeToken=1,clock=start;const timers=new Map(),calls=[],messages=[],dialogs=[],app=element('main',{},()=>paints++);let apiImpl=async()=>({data:clone(server)});
   const api=(path,options)=>{calls.push({path,method:options?.method||'GET',body:options?.body?JSON.parse(options.body):null,headers:options?.headers});return apiImpl(path,options);};
   const document={createElement:tag=>element(tag),body:{append(dialog){dialogs.push(dialog);}}};
-  const view=new Function('options','document','setInterval','clearInterval','confirm','prompt','Date','return ('+createLiveView.toString()+')(options);')({app,api,esc,EDITOR:editor,message:(text,error)=>messages.push({text,error}),isCurrent:token=>token===routeToken},document,callback=>{const id=++nextTimer;timers.set(id,callback);return id;},id=>timers.delete(id),()=>confirmAnswer,()=>null,{now:()=>clock,parse:Date.parse});
+  const view=new Function('options','document','setInterval','clearInterval','confirm','prompt','Date','return ('+createLiveView.toString()+')(options);')({app,api,esc,EDITOR:editor,message:(text,error)=>messages.push({text,error}),...(roster?{getPeople:async()=>clone(roster)}:{}),isCurrent:token=>token===routeToken},document,callback=>{const id=++nextTimer;timers.set(id,callback);return id;},id=>timers.delete(id),()=>confirmAnswer,()=>null,{now:()=>clock,parse:Date.parse});
   return {app,view,timers,calls,messages,dialogs,get paints(){return paints;},get server(){return clone(server);},get time(){return clock;},set server(value){server=clone(value);},setAPI(fn){apiImpl=fn;},async open(){await view.open(routeToken);},join(){const button=app.querySelector('#liveJoin');assert.ok(button&&!button.disabled);button.dispatch('click');return dialogs.at(-1);},register(){const button=app.querySelector('#liveRegister');assert.ok(button&&!button.disabled);button.dispatch('click');return dialogs.at(-1);},submit(dialog){return dialog.querySelector('form').onsubmit({preventDefault(){}});},async tick(seconds=1){for(let index=0;index<seconds;index++){clock+=1000;await [...timers.values()][0]();}},leavePage(){routeToken++;view.stop();app.innerHTML='Other page';}};
 }
 
 export async function runLiveUIChecks(){
+  {
+    const state={version:1,isOpen:true,courts:[court(['A','B','C','D'])],queue:[],participants:['A','B','C','D','E','F'].map(name=>person(name)),serverNow:now()};
+    const h=harness(state,'',Date.now(),true,[{name:'E',points:72},{name:'F',points:null}]);await h.open();
+    assert.match(h.app.innerHTML,/live-waiting-name">E<\/span><span class="player-score" aria-label="시드 점수 72점">72점<\/span>/,'a waiting member shows the current roster score beside the name');
+    assert.match(h.app.innerHTML,/live-waiting-name">F<\/span><span class="player-score" aria-label="시드 점수 확인 불가">—<\/span>/,'an unmatched score uses the saved schedule fallback');
+    assert.ok(!h.app.innerHTML.includes('live-waiting-name">A'),'playing members stay out of the waiting list');h.view.stop();
+  }
   {
     const closed={version:0,isOpen:false,courts:[],queue:[],participants:[],serverNow:now()};const h=harness(closed);await h.open();
     assert.equal(h.app.querySelector('#liveRegister'),null);assert.equal(h.app.querySelector('#liveJoin'),null);assert.ok(h.app.innerHTML.includes('운영진이 실시간대진을 열면 입장할 수 있어요.'));h.view.stop();

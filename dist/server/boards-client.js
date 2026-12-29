@@ -212,7 +212,7 @@ export function client(EDITOR,ADMIN,createScheduleTools,createLiveView,MEMBER=fa
     memberAuthEpoch++;memberSessionRead++;memberAccess.revoke();refreshMemberMenu();people=[];editRoster=people;OPERATORS=new Set();draft=null;dirty=false;activeMemberContent=false;peopleRead++;detailRead++;routeToken++;stopPoll();app.innerHTML='';
   }
   function gateProtectedRoute(hash){pendingMemberTarget=hash;activeMemberContent=false;detailRead++;stopPoll();showMemberGate();}
-  if(typeof createLiveView==='function')liveView=createLiveView({app,api,esc,EDITOR,message,isCurrent:token=>token===routeToken&&location.hash==='#live'});
+  if(typeof createLiveView==='function')liveView=createLiveView({app,api,esc,EDITOR,message,getPeople,isCurrent:token=>token===routeToken&&location.hash==='#live'});
   const ledgerView=typeof createLedgerView==='function'?createLedgerView({app,api,esc,EDITOR,message,createLedgerLists,createShuttleInventory,isCurrent:token=>token===routeToken&&location.hash==='#ledger',setDirty:value=>{dirty=value;},setSaving:value=>{saving=value;}}):null;
   function message(text,error=false){$('message').textContent=text;$('message').className=error?'error':'';}
   async function api(path,options){
