@@ -12,7 +12,7 @@ const deferred=()=>{let resolve,reject;const promise=new Promise((yes,no)=>{reso
 // Minimal DOM boundary for the actual browser factory. innerHTML replaces children.
 function element(tag='div',attrs={},onPaint=()=>{}){
   let html='',children=[];const listeners=new Map();
-  const node={tag,attrs,dataset:{},value:'',textContent:'',disabled:Object.hasOwn(attrs,'disabled'),removed:false,open:false,options:[],focus(){},showModal(){this.open=true;},close(){this.open=false;},remove(){this.removed=true;},addEventListener(type,handler){listeners.set(type,handler);},dispatch(type){listeners.get(type)?.({preventDefault(){}});},querySelector(selector){return this.querySelectorAll(selector)[0]||null;},querySelectorAll(selector){return children.filter(child=>selector.startsWith('#')?child.attrs.id===selector.slice(1):selector.startsWith('.')?String(child.attrs.class||'').split(/\s+/).includes(selector.slice(1)):selector.startsWith('[')?Object.hasOwn(child.attrs,selector.slice(1,-1)):child.tag===selector);}};
+  const node={tag,attrs,dataset:{},value:'',textContent:'',disabled:Object.hasOwn(attrs,'disabled'),removed:false,open:false,options:[],focus(){},showModal(){this.open=true;},close(){this.open=false;},remove(){this.removed=true;},addEventListener(type,handler){listeners.set(type,handler);},dispatch(type){return listeners.get(type)?.({preventDefault(){}});},querySelector(selector){return this.querySelectorAll(selector)[0]||null;},querySelectorAll(selector){return children.filter(child=>selector.startsWith('#')?child.attrs.id===selector.slice(1):selector.startsWith('.')?String(child.attrs.class||'').split(/\s+/).includes(selector.slice(1)):selector.startsWith('[')?Object.hasOwn(child.attrs,selector.slice(1,-1)):child.tag===selector);}};
   for(const [key,value] of Object.entries(attrs))if(key.startsWith('data-'))node.dataset[key.slice(5).replace(/-([a-z])/g,(_,c)=>c.toUpperCase())]=value;
   Object.defineProperty(node,'innerHTML',{get:()=>html,set(value){html=String(value);children=[];onPaint();if(tag==='select'){const options=[...html.matchAll(/<option value="([^"]*)"([^>]*)>/g)];node.options=options.map(match=>match[1]);node.value=options.find(match=>/\bselected\b/.test(match[2]))?.[1]||node.options[0]||'';return;}for(const match of html.matchAll(/<(button|input|select|form|p|time)\b([^>]*)>/g)){const attributes={};for(const attr of match[2].matchAll(/([\w-]+)(?:="([^"]*)")?/g))attributes[attr[1]]=attr[2]??'';const child=element(match[1],attributes),content=html.slice(match.index+match[0].length).split('</'+child.tag+'>')[0];child.textContent=content.replace(/<[^>]*>/g,'');if(child.tag==='select')child.innerHTML=content;children.push(child);}}});
   return node;
@@ -26,6 +26,26 @@ function harness(initial=fixture(),editor='',start=Date.now(),confirmAnswer=true
 }
 
 export async function runLiveUIChecks(){
+  {
+    const state={version:1,isOpen:true,courts:[court(['','','','']),court(['A','B','C','D'])],queue:[],participants:'ABCDEFGH'.split('').map(name=>person(name)),serverNow:now()};
+    const h=harness(state);await h.open();assert.ok(h.app.innerHTML.includes('live-waiting-layout'),'waiting members and four composition slots share a row');assert.equal(h.app.querySelectorAll('[data-live-compose-slot]').length,0,'empty composition slots cannot remove a person');
+    h.app.querySelector('[data-live-compose-index]').onclick();assert.ok(!h.app.innerHTML.includes('live-waiting-name">E'),'selected name leaves the waiting list');
+    h.app.querySelector('[data-live-compose-slot]').onclick();assert.ok(h.app.innerHTML.includes('live-waiting-name">E'),'tapping a filled slot returns the name to waiting');
+    for(let index=0;index<4;index++)h.app.querySelector('[data-live-compose-index]').onclick();
+    assert.equal(h.app.querySelector('#liveComposeSave').disabled,false,'four selected people enable registration');
+    h.setAPI(async(path,options)=>options?.method==='POST'?{data:{...state,version:2,courts:[court(['E','F','G','H']),state.courts[1]]}}:{data:state});
+    await h.app.querySelector('#liveComposeSave').dispatch('click');
+    assert.deepEqual(h.calls.find(call=>call.method==='POST').body,{version:1,action:'join',court:0,names:['E','F','G','H']},'four selected people enter the first empty court together');
+    assert.ok(h.app.innerHTML.includes('0/4명 선택'),'successful registration clears the composition panel');h.view.stop();
+  }
+  {
+    const state={version:1,isOpen:true,courts:[court(['A','B','C','D'])],queue:[],participants:'ABCDEFGH'.split('').map(name=>person(name)),serverNow:now()};
+    const h=harness(state);await h.open();for(let index=0;index<4;index++)h.app.querySelector('[data-live-compose-index]').onclick();
+    h.setAPI(async(path,options)=>options?.method==='POST'?{data:{...state,version:2,queue:[{names:['E','F','G','H']}]}}:{data:state});
+    await h.app.querySelector('#liveComposeSave').dispatch('click');
+    assert.deepEqual(h.calls.find(call=>call.method==='POST').body,{version:1,action:'join',court:'queue',names:['E','F','G','H']},'a full court sends the composed match into the waiting games');
+    assert.ok(h.app.innerHTML.indexOf('live-courts')<h.app.innerHTML.indexOf('대기중인 경기')&&h.app.innerHTML.indexOf('대기중인 경기')<h.app.innerHTML.indexOf('대기중인 회원'),'waiting games stay between courts and the waiting-member panel');h.view.stop();
+  }
   {
     const state={version:1,isOpen:true,courts:[court(['A','B','C','D'])],queue:[],participants:['A','B','C','D','E','F'].map(name=>person(name)),serverNow:now()};
     const h=harness(state,'',Date.now(),true,[{name:'E',points:72},{name:'F',points:null}]);await h.open();

@@ -73,10 +73,10 @@ export async function liveCourts(request,env){
           if(clean.some(name=>courts.some(c=>c.names.includes(name))))return json({error:'현재 게임중인 회원입니다. 등록할 수 없습니다.'},409);
           if(clean.some(name=>queue.some(g=>g.names.includes(name))))return json({error:'이미 다음 대진에 등록된 이름입니다.'},409);
           if(clean.some(name=>!participants.some(p=>p.name===name)))return json({error:'참가 명단에 먼저 등록한 회원만 선택할 수 있습니다.'},409);
-          if(!queue.length&&courts.some(c=>c.state==='waiting'&&c.names.includes('')))return json({error:'빈자리가 있는 코트에 먼저 들어가주세요.'},409);
+          if(!queue.length&&courts.some(c=>c.state==='waiting'&&c.names.filter(name=>!name).length>=clean.length))return json({error:'빈자리가 있는 코트에 먼저 들어가주세요.'},409);
           let group;
           if(input.group!==undefined){if(!Number.isInteger(input.group)||!queue[input.group])return json({error:'대기중인 대진을 확인해주세요.'},400);group=queue[input.group];}
-          else group=queue.find(g=>g.names.includes(''));
+          else group=queue.find(g=>g.names.filter(name=>!name).length>=clean.length);
           if(!group){if(queue.length>=100)return json({error:'대기 인원이 많습니다. 잠시 후 다시 참가해주세요.'},409);group={names:['','','','']};queue.push(group);}
           if(input.slot!==undefined){
             if(clean.length!==1||!Number.isInteger(input.slot)||input.slot<0||input.slot>3||group.names[input.slot])return json({error:'선택한 빈자리를 확인해주세요.'},409);

@@ -101,6 +101,11 @@ export async function runLiveCourtsChecks({worker,env,origin,db}){
   await rejectCourtDuplicate('queue','동시 이름');
   await act('join',{court:0,name:'다음 생성 때 초기화'});
   d=await act('create',{count:1},true);assert.equal(d.courts.length,1);assert.ok(d.courts[0].names.every(n=>n===''));
+  d=await act('join',{court:0,name:'한명'});
+  d=await act('join',{court:'queue',names:['두명','세명','네명','첫칸']});assert.deepEqual(d.queue[0].names,['두명','세명','네명','첫칸'],'four people can wait when a partial court cannot hold them');
+  d=await act('leave',{court:'queue',group:0,slot:0});
+  d=await act('join',{court:'queue',names:['둘째칸','셋째칸','다시채움','자유 참가']});assert.equal(d.queue.length,2,'a four-person batch starts a new waiting game when the existing group has fewer than four slots');
+  d=await act('cancel',{court:'queue',group:1});d=await act('cancel',{court:'queue',group:0});d=await act('cancel',{court:0});
   const closeRace=await Promise.all([call({version:d.version,action:'close'},true),call({version:d.version,action:'join',court:0,name:'닫힘 경합'})]);
   assert.deepEqual(closeRace.map(r=>r.status).sort(),[200,409],'closing and joining cannot overwrite each other');
   await act('close',{},true);d=await read(true);assert.equal(d.isOpen,false);
