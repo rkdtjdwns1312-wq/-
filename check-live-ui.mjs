@@ -27,6 +27,17 @@ function harness(initial=fixture(),editor='',start=Date.now(),confirmAnswer=true
 
 export async function runLiveUIChecks(){
   {
+    const state={version:1,isOpen:true,courts:[court(['','','',''])],queue:[],participants:[person('A'),person('B')],serverNow:now()};
+    const h=harness(state);await h.open();
+    h.setAPI(async(path,options)=>{if(options?.method!=='POST')return {data:h.server};const input=JSON.parse(options.body),next={...h.server,version:h.server.version+1,participants:h.server.participants.map(item=>item.name===input.name?{...item,...(input.action==='rest'?{resting:true}:input.action==='resume'?{resting:false,waitingSince:now()}:{})}:item)};if(input.action==='depart')next.participants=next.participants.filter(item=>item.name!==input.name);h.server=next;return {data:next};});
+    await h.app.querySelectorAll('[data-live-rest-index]').find(button=>button.attrs['aria-label']==='A 휴식').onclick();
+    assert.match(h.app.innerHTML,/live-waiting-person is-resting/,'resting status is visible on the member card');assert.ok(h.app.querySelectorAll('[data-live-compose-index]').find(button=>button.textContent.includes('A')).disabled,'resting members cannot be selected for a match');
+    await h.app.querySelectorAll('[data-live-rest-index]').find(button=>button.attrs['aria-label']==='A 재개').onclick();
+    assert.ok(!h.app.querySelectorAll('[data-live-compose-index]').find(button=>button.textContent.includes('A')).disabled,'resume makes the member selectable again');
+    await h.app.querySelectorAll('[data-live-depart-index]').find(button=>button.attrs['aria-label']==='B 퇴장').onclick();
+    assert.ok(!h.app.innerHTML.includes('live-waiting-name">B'),'departure removes the chosen waiting card');assert.deepEqual(h.calls.filter(call=>call.method==='POST').map(call=>call.body.action),['rest','resume','depart']);h.view.stop();
+  }
+  {
     const state={version:1,isOpen:true,courts:[court(['','','','']),court(['A','B','C','D'])],queue:[],participants:'ABCDEFGH'.split('').map(name=>person(name)),serverNow:now()};
     const h=harness(state);await h.open();assert.ok(h.app.innerHTML.includes('live-waiting-layout'),'waiting members and four composition slots share a row');assert.equal(h.app.querySelectorAll('[data-live-compose-slot]').length,0,'empty composition slots cannot remove a person');
     h.app.querySelector('[data-live-compose-index]').onclick();assert.ok(!h.app.innerHTML.includes('live-waiting-name">E'),'selected name leaves the waiting list');

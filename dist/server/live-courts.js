@@ -6,7 +6,7 @@ const unpack=row=>{
   const fallback=row?.updated_at||new Date().toISOString(),participants=[],seen=new Set();
   for(const person of Array.isArray(data.participants)?data.participants:[]){
     if(typeof person?.name!=='string'||!person.name||seen.has(person.name))continue;
-    seen.add(person.name);participants.push({name:person.name,waitingSince:Number.isFinite(Date.parse(person.waitingSince))?person.waitingSince:fallback});
+    seen.add(person.name);participants.push({name:person.name,waitingSince:Number.isFinite(Date.parse(person.waitingSince))?person.waitingSince:fallback,...(person.resting===true?{resting:true}:{})});
   }
   for(const name of [...data.courts,...data.queue].flatMap(group=>group.names).filter(Boolean)){
     if(!seen.has(name)){seen.add(name);participants.push({name,waitingSince:fallback});}
@@ -28,7 +28,7 @@ export async function liveCourts(request,env){
     if(request.method==='GET')return json({data:visible(unpack(await env.DB.prepare('SELECT * FROM live_courts WHERE id=1').first()),editor)});
     const raw=await request.text();if(raw.length>2000)return json({error:'입력 내용이 너무 큽니다.'},413);
     let input;try{input=JSON.parse(raw);}catch{return json({error:'입력 내용을 확인해주세요.'},400);}
-    if(!input||!Number.isInteger(input.version)||input.version<0||!['create','open','close','register','join','leave','cancel','end'].includes(input.action))return json({error:'입력 내용을 확인해주세요.'},400);
+    if(!input||!Number.isInteger(input.version)||input.version<0||!['create','open','close','register','join','leave','cancel','end','rest','resume','depart'].includes(input.action))return json({error:'입력 내용을 확인해주세요.'},400);
     if(['create','open','close'].includes(input.action)&&!editor)return json({error:'코트 생성과 실시간대진 열기·종료는 운영진만 할 수 있습니다.'},403);
     const row=await env.DB.prepare('SELECT * FROM live_courts WHERE id=1').first(),current=unpack(row);
     if(input.version!==current.version)return conflict();
@@ -63,6 +63,20 @@ export async function liveCourts(request,env){
         if(clean.some(name=>participants.some(p=>p.name===name)))return json({error:'이미 참가 명단에 등록된 이름입니다.'},409);
         if(participants.length+clean.length>500)return json({error:'참가 명단은 최대 500명까지 등록할 수 있습니다.'},409);
         participants.push(...clean.map(name=>({name,waitingSince:at})));
+      }else if(['rest','resume','depart'].includes(input.action)){
+        const name=typeof input.name==='string'?input.name.trim():'';
+        if(!name||name.length>40||/[\u0000-\u001f\u007f]/.test(name))return json({error:'대기 회원 이름을 확인해주세요.'},400);
+        const person=participants.find(item=>item.name===name);
+        if(!person)return json({error:'대기 명단에서 회원을 찾지 못했습니다. 최신 화면을 확인해주세요.'},409);
+        if(courts.some(court=>court.names.includes(name)&&(court.state==='playing'||court.names.every(Boolean))))return json({error:'진행 중인 경기는 종료 후 변경할 수 있습니다.'},409);
+        if(input.action==='rest'&&person.resting||input.action==='resume'&&!person.resting)return json({error:'회원의 휴식 상태가 변경되었습니다. 최신 화면을 확인해주세요.'},409);
+        if(input.action!=='resume'){
+          for(const court of courts)if(court.state==='waiting')court.names=court.names.map(value=>value===name?'':value);
+          queue=queue.map(group=>({...group,names:group.names.map(value=>value===name?'':value)})).filter(group=>group.names.some(Boolean));
+        }
+        if(input.action==='rest')person.resting=true;
+        else if(input.action==='resume'){delete person.resting;person.waitingSince=at;}
+        else participants=participants.filter(item=>item.name!==name);
       }else if(input.court==='queue'){
         if(!courts.length)return json({error:'운영진이 코트를 연 뒤 참가해주세요.'},400);
         if(input.action==='join'){
@@ -73,6 +87,7 @@ export async function liveCourts(request,env){
           if(clean.some(name=>courts.some(c=>c.names.includes(name))))return json({error:'현재 게임중인 회원입니다. 등록할 수 없습니다.'},409);
           if(clean.some(name=>queue.some(g=>g.names.includes(name))))return json({error:'이미 다음 대진에 등록된 이름입니다.'},409);
           if(clean.some(name=>!participants.some(p=>p.name===name)))return json({error:'참가 명단에 먼저 등록한 회원만 선택할 수 있습니다.'},409);
+          if(clean.some(name=>participants.some(p=>p.name===name&&p.resting)))return json({error:'휴식 중인 회원은 재개 후 대진에 등록해주세요.'},409);
           if(!queue.length&&courts.some(c=>c.state==='waiting'&&c.names.filter(name=>!name).length>=clean.length))return json({error:'빈자리가 있는 코트에 먼저 들어가주세요.'},409);
           let group;
           if(input.group!==undefined){if(!Number.isInteger(input.group)||!queue[input.group])return json({error:'대기중인 대진을 확인해주세요.'},400);group=queue[input.group];}
@@ -105,6 +120,7 @@ export async function liveCourts(request,env){
         if(clean.some(name=>courts.some(c=>c.names.includes(name))))return json({error:'현재 게임중인 회원입니다. 등록할 수 없습니다.'},409);
         if(clean.some(name=>queue.some(g=>g.names.includes(name))))return json({error:'이미 다음 대진에 등록된 이름입니다.'},409);
         if(clean.some(name=>!participants.some(p=>p.name===name)))return json({error:'참가 명단에 먼저 등록한 회원만 선택할 수 있습니다.'},409);
+        if(clean.some(name=>participants.some(p=>p.name===name&&p.resting)))return json({error:'휴식 중인 회원은 재개 후 대진에 등록해주세요.'},409);
         if(court.state!=='waiting')return json({error:'대기중인 코트에만 들어갈 수 있습니다.'},409);
         if(input.slot!==undefined){
           if(clean.length!==1||!Number.isInteger(input.slot)||input.slot<0||input.slot>3||court.names[input.slot])return json({error:'선택한 빈자리를 확인해주세요.'},409);
